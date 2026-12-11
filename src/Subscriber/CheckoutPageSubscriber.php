@@ -6,23 +6,22 @@ use Psr\Log\LoggerInterface;
 use Shop4GoogleTagManager\Service\ConfigService;
 use Shop4GoogleTagManager\Service\CustomEventService;
 use Shop4GoogleTagManager\Service\Ecommerce\CartDataBuilder;
-use Shop4GoogleTagManager\Service\Ecommerce\OrderDataBuilder;
 use Shop4GoogleTagManager\Service\GtmEventCatalog;
 use Shop4GoogleTagManager\Service\StandardEventDecorator;
 use Shop4GoogleTagManager\Struct\GtmPageExtension;
+use Shopware\Core\System\SalesChannel\SalesChannelContext;
 use Shopware\Storefront\Page\Checkout\Cart\CheckoutCartPageLoadedEvent;
 use Shopware\Storefront\Page\Checkout\Confirm\CheckoutConfirmPageLoadedEvent;
-use Shopware\Storefront\Page\Checkout\Finish\CheckoutFinishPageLoadedEvent;
+use Shopware\Storefront\Page\Checkout\Register\CheckoutRegisterPageLoadedEvent;
 
 class CheckoutPageSubscriber extends AbstractGtmPageSubscriber
 {
     public function __construct(
         ConfigService $configService,
-        private readonly CartDataBuilder $cartDataBuilder,
-        private readonly OrderDataBuilder $orderDataBuilder,
         CustomEventService $customEventService,
         StandardEventDecorator $standardEventDecorator,
         LoggerInterface $logger,
+        private readonly CartDataBuilder $cartDataBuilder,
     ) {
         parent::__construct($configService, $customEventService, $standardEventDecorator, $logger);
     }
@@ -31,106 +30,52 @@ class CheckoutPageSubscriber extends AbstractGtmPageSubscriber
     {
         return [
             CheckoutCartPageLoadedEvent::class => 'onCartPage',
+            CheckoutRegisterPageLoadedEvent::class => 'onRegisterPage',
             CheckoutConfirmPageLoadedEvent::class => 'onConfirmPage',
-            CheckoutFinishPageLoadedEvent::class => 'onFinishPage',
         ];
     }
 
     public function onCartPage(CheckoutCartPageLoadedEvent $event): void
     {
-        $context = $event->getSalesChannelContext();
-        $salesChannelId = $context->getSalesChannel()->getId();
-        if (!$this->isActive($salesChannelId)) {
-            return;
-        }
+        $cart = $event->getPage()->getCart();
 
-        try {
-            $page = $event->getPage();
-            $extension = new GtmPageExtension();
-
-            if ($this->isStandardCheckoutEvent('view_cart', $salesChannelId)) {
-                $extension->addEvent($this->standardEventDecorator->apply(
-                    $this->cartDataBuilder->buildViewCart($page->getCart(), $context),
-                    $salesChannelId,
-                ));
+        $this->track($event, GtmEventCatalog::CONTEXT_CART, function (GtmPageExtension $extension, SalesChannelContext $context) use ($cart): void {
+            if ($this->isCheckoutEventEnabled('view_cart', $context)) {
+                $extension->addEvent($this->decorate($this->cartDataBuilder->buildViewCart($cart, $context), $context));
             }
+        });
+    }
 
-            $this->appendCustomEvents($extension, GtmEventCatalog::CONTEXT_CART, $context);
-            $this->attach($page, $extension);
-        } catch (\Throwable $exception) {
-            $this->logError('view_cart', $exception);
-        }
+    public function onRegisterPage(CheckoutRegisterPageLoadedEvent $event): void
+    {
+        $cart = $event->getPage()->getCart();
+
+        $this->track($event, GtmEventCatalog::CONTEXT_CHECKOUT, function (GtmPageExtension $extension, SalesChannelContext $context) use ($cart): void {
+            if ($this->isCheckoutEventEnabled('begin_checkout', $context)) {
+                $extension->addEvent($this->decorate($this->cartDataBuilder->buildBeginCheckout($cart, $context), $context));
+            }
+        });
     }
 
     public function onConfirmPage(CheckoutConfirmPageLoadedEvent $event): void
     {
-        $context = $event->getSalesChannelContext();
-        $salesChannelId = $context->getSalesChannel()->getId();
-        if (!$this->isActive($salesChannelId)) {
-            return;
-        }
+        $cart = $event->getPage()->getCart();
 
-        try {
-            $page = $event->getPage();
-            $cart = $page->getCart();
-            $extension = new GtmPageExtension();
-
-            if ($this->isStandardCheckoutEvent('begin_checkout', $salesChannelId)) {
-                $extension->addEvent($this->standardEventDecorator->apply(
-                    $this->cartDataBuilder->buildBeginCheckout($cart, $context),
-                    $salesChannelId,
-                ));
+        $this->track($event, GtmEventCatalog::CONTEXT_CHECKOUT, function (GtmPageExtension $extension, SalesChannelContext $context) use ($cart): void {
+            if ($this->isCheckoutEventEnabled('begin_checkout', $context)) {
+                $extension->addEvent($this->decorate($this->cartDataBuilder->buildBeginCheckout($cart, $context), $context));
             }
-            if ($this->isStandardCheckoutEvent('add_shipping_info', $salesChannelId)) {
-                $extension->addEvent($this->standardEventDecorator->apply(
-                    $this->cartDataBuilder->buildAddShippingInfo($cart, $context),
-                    $salesChannelId,
-                ));
+            if ($this->isCheckoutEventEnabled('add_shipping_info', $context)) {
+                $extension->addOrderSubmitEvent($this->decorate($this->cartDataBuilder->buildAddShippingInfo($cart, $context), $context));
             }
-            if ($this->isStandardCheckoutEvent('add_payment_info', $salesChannelId)) {
-                $extension->addEvent($this->standardEventDecorator->apply(
-                    $this->cartDataBuilder->buildAddPaymentInfo($cart, $context),
-                    $salesChannelId,
-                ));
+            if ($this->isCheckoutEventEnabled('add_payment_info', $context)) {
+                $extension->addOrderSubmitEvent($this->decorate($this->cartDataBuilder->buildAddPaymentInfo($cart, $context), $context));
             }
-
-            $this->appendCustomEvents($extension, GtmEventCatalog::CONTEXT_CHECKOUT, $context);
-            $this->attach($page, $extension);
-        } catch (\Throwable $exception) {
-            $this->logError('begin_checkout', $exception);
-        }
+        });
     }
 
-    public function onFinishPage(CheckoutFinishPageLoadedEvent $event): void
+    private function isCheckoutEventEnabled(string $event, SalesChannelContext $context): bool
     {
-        $context = $event->getSalesChannelContext();
-        $salesChannelId = $context->getSalesChannel()->getId();
-        if (!$this->isActive($salesChannelId)) {
-            return;
-        }
-
-        try {
-            $page = $event->getPage();
-            $order = $page->getOrder();
-            $extension = new GtmPageExtension();
-
-            if ($this->isStandardCheckoutEvent('purchase', $salesChannelId)) {
-                $extension->addEvent($this->standardEventDecorator->apply(
-                    $this->orderDataBuilder->buildPurchase($order, $context),
-                    $salesChannelId,
-                ));
-            }
-
-            $this->appendCustomEvents($extension, GtmEventCatalog::CONTEXT_PURCHASE, $context);
-            $this->attach($page, $extension);
-        } catch (\Throwable $exception) {
-            $this->logError('purchase', $exception);
-        }
-    }
-
-    private function isStandardCheckoutEvent(string $event, string $salesChannelId): bool
-    {
-        return $this->configService->getConfig($salesChannelId)->checkoutTracking
-            && $this->configService->isStandardEventEnabled($event, $salesChannelId);
+        return $this->config($context)->checkoutTracking && $this->isEventEnabled($event, $context);
     }
 }

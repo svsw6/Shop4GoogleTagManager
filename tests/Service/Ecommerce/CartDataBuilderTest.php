@@ -4,143 +4,151 @@ namespace Shop4GoogleTagManager\Tests\Service\Ecommerce;
 
 use PHPUnit\Framework\TestCase;
 use Shop4GoogleTagManager\Service\Ecommerce\CartDataBuilder;
-use Shop4GoogleTagManager\Service\Ecommerce\ItemFactory;
-use Shop4GoogleTagManager\Service\Ecommerce\ManufacturerNameResolver;
+use Shop4GoogleTagManager\Service\Ecommerce\CartLineItemCollector;
+use Shop4GoogleTagManager\Tests\Support\BuildsContexts;
+use Shop4GoogleTagManager\Tests\Support\BuildsLineItemMapper;
+use Shop4GoogleTagManager\Tests\Support\LineItemFixtures;
 use Shopware\Core\Checkout\Cart\Cart;
 use Shopware\Core\Checkout\Cart\LineItem\LineItem;
 use Shopware\Core\Checkout\Cart\LineItem\LineItemCollection;
-use Shopware\Core\Checkout\Cart\Price\Struct\CalculatedPrice;
 use Shopware\Core\Checkout\Cart\Price\Struct\CartPrice;
 use Shopware\Core\Checkout\Cart\Tax\Struct\CalculatedTaxCollection;
 use Shopware\Core\Checkout\Cart\Tax\Struct\TaxRuleCollection;
-use Shopware\Core\Framework\Context;
-use Shopware\Core\System\Currency\CurrencyEntity;
+use Shopware\Core\Checkout\Payment\PaymentMethodEntity;
+use Shopware\Core\Checkout\Shipping\ShippingMethodEntity;
 use Shopware\Core\System\SalesChannel\SalesChannelContext;
 
 class CartDataBuilderTest extends TestCase
 {
-    public function testViewCartUsesGoodsValueWithoutShipping(): void
+    use BuildsContexts;
+    use BuildsLineItemMapper;
+
+    public function testViewCartCarriesPositionPriceCurrencyAndItems(): void
     {
-        $builder = $this->builder();
+        $event = $this->builder()->buildViewCart($this->cart(90.0), $this->salesChannelContext());
+        $serialized = $event->jsonSerialize();
 
-        $event = $builder->buildViewCart($this->cart(), $this->context());
-        $eco = $event->jsonSerialize()['ecommerce'];
-
-        static::assertSame('view_cart', $event->jsonSerialize()['event']);
-        static::assertSame('EUR', $eco['currency']);
-        // value = summe der produkt-items (warensumme) ohne versandkosten
-        static::assertSame(100.0, $eco['value']);
-        static::assertCount(1, $eco['items']);
-    }
-
-    public function testBeginCheckoutUsesGoodsValue(): void
-    {
-        $builder = $this->builder();
-
-        $eco = $builder->buildBeginCheckout($this->cart(), $this->context())->jsonSerialize()['ecommerce'];
-
-        static::assertSame(100.0, $eco['value']);
+        static::assertSame('view_cart', $serialized['event']);
+        static::assertSame('EUR', $serialized['ecommerce']['currency']);
+        static::assertSame(90.0, $serialized['ecommerce']['value']);
+        static::assertCount(1, $serialized['ecommerce']['items']);
+        static::assertArrayNotHasKey('_once', $serialized);
     }
 
     public function testNumericFieldsAreNumbersNotStrings(): void
     {
-        $builder = $this->builder();
-
-        $eco = $builder->buildViewCart($this->cart(), $this->context())->jsonSerialize()['ecommerce'];
+        $eco = $this->builder()->buildViewCart($this->cart(100.0), $this->salesChannelContext())->jsonSerialize()['ecommerce'];
 
         static::assertIsFloat($eco['value']);
         static::assertIsFloat($eco['items'][0]['price']);
         static::assertIsInt($eco['items'][0]['quantity']);
     }
 
-    public function testItemBrandIsResolvedFromManufacturerId(): void
+    public function testNegativePositionPriceIsClampedToZero(): void
     {
-        $lineItem = new LineItem('line-id', LineItem::PRODUCT_LINE_ITEM_TYPE, 'product-id', 1);
-        $lineItem->setLabel('Markenprodukt');
-        $lineItem->setPayload(['productNumber' => 'SW-300', 'manufacturerId' => 'man-1']);
-        $lineItem->setPrice(new CalculatedPrice(10.0, 10.0, new CalculatedTaxCollection(), new TaxRuleCollection(), 1));
+        $eco = $this->builder()->buildViewCart($this->cart(-5.0), $this->salesChannelContext())->jsonSerialize()['ecommerce'];
 
-        $price = $this->createMock(CartPrice::class);
-        $price->method('getPositionPrice')->willReturn(10.0);
-        $cart = $this->createMock(Cart::class);
-        $cart->method('getPrice')->willReturn($price);
-        $cart->method('getLineItems')->willReturn(new LineItemCollection([$lineItem]));
-
-        $resolver = $this->createMock(ManufacturerNameResolver::class);
-        $resolver->method('resolve')->willReturn(['man-1' => 'ACME']);
-
-        $builder = new CartDataBuilder(new ItemFactory(), $resolver);
-        $eco = $builder->buildViewCart($cart, $this->context())->jsonSerialize()['ecommerce'];
-
-        static::assertSame('ACME', $eco['items'][0]['item_brand']);
+        static::assertSame(0.0, $eco['value']);
     }
 
-    public function testValueExcludesPromotionDiscount(): void
+    public function testPromotionLineItemsStayOutOfTheItems(): void
     {
-        $product = new LineItem('line-id', LineItem::PRODUCT_LINE_ITEM_TYPE, 'product-id', 2);
-        $product->setLabel('Testprodukt');
-        $product->setPayload(['productNumber' => 'SW-400']);
-        $product->setPrice(new CalculatedPrice(50.0, 100.0, new CalculatedTaxCollection(), new TaxRuleCollection(), 2));
+        $promotion = LineItemFixtures::cartItem('promo', LineItem::PROMOTION_LINE_ITEM_TYPE, -10.0, good: false);
+        $cart = $this->cart(90.0, [LineItemFixtures::cartItem('p1'), $promotion]);
 
-        $promotion = new LineItem('promo-id', LineItem::PROMOTION_LINE_ITEM_TYPE, 'promo-ref', 1);
-        $promotion->setLabel('Rabatt');
-        $promotion->setPayload(['code' => 'SOMMER10']);
-        $promotion->setPrice(new CalculatedPrice(-10.0, -10.0, new CalculatedTaxCollection(), new TaxRuleCollection(), 1));
+        $eco = $this->builder()->buildViewCart($cart, $this->salesChannelContext())->jsonSerialize()['ecommerce'];
 
-        $cart = $this->createMock(Cart::class);
-        $cart->method('getLineItems')->willReturn(new LineItemCollection([$product, $promotion]));
-
-        $resolver = $this->createMock(ManufacturerNameResolver::class);
-        $resolver->method('resolve')->willReturn([]);
-
-        $builder = new CartDataBuilder(new ItemFactory(), $resolver);
-        $eco = $builder->buildViewCart($cart, $this->context())->jsonSerialize()['ecommerce'];
-
-        // der rabatt-line-item selbst bleibt aus den items heraus, mindert aber den value
         static::assertCount(1, $eco['items']);
-        static::assertSame(90.0, $eco['value']);
+    }
+
+    public function testCheckoutStepsCarryAOnceKeyThatSurvivesTheLogin(): void
+    {
+        $builder = $this->builder();
+        $cart = $this->cart(100.0);
+        $context = $this->checkoutContext();
+
+        static::assertSame('begin_checkout', $builder->buildBeginCheckout($cart, $context)->jsonSerialize()['_once']);
+        static::assertSame('add_shipping_info', $builder->buildAddShippingInfo($cart, $context)->jsonSerialize()['_once']);
+        static::assertSame('add_payment_info', $builder->buildAddPaymentInfo($cart, $context)->jsonSerialize()['_once']);
+    }
+
+    public function testAddToCartReportsTheAddedQuantityNotTheCartQuantity(): void
+    {
+        $inCart = [LineItemFixtures::cartItem('a', unitPrice: 10.0, quantity: 5)];
+
+        $ecommerce = $this->builder()->buildAddToCart($inCart, $this->salesChannelContext(), ['a' => 2])->jsonSerialize()['ecommerce'];
+
+        static::assertSame(2, $ecommerce['items'][0]['quantity']);
+        static::assertSame(20.0, $ecommerce['value']);
+    }
+
+    public function testShippingAndPaymentStepsNameTheSelectedMethod(): void
+    {
+        $builder = $this->builder();
+        $cart = $this->cart(100.0);
+        $context = $this->checkoutContext();
+
+        $shipping = $builder->buildAddShippingInfo($cart, $context)->jsonSerialize()['ecommerce'];
+        $payment = $builder->buildAddPaymentInfo($cart, $context)->jsonSerialize()['ecommerce'];
+
+        static::assertSame('Express', $shipping['shipping_tier']);
+        static::assertSame('Rechnung', $payment['payment_type']);
+        static::assertSame(100.0, $shipping['value']);
+        static::assertCount(1, $payment['items']);
+    }
+
+    public function testAddToCartSumsTheLineTotalsOfTheAddedItems(): void
+    {
+        $added = [
+            LineItemFixtures::cartItem('a', unitPrice: 10.0, quantity: 2),
+            LineItemFixtures::cartItem('b', unitPrice: 5.5),
+        ];
+
+        $serialized = $this->builder()->buildAddToCart($added, $this->salesChannelContext())->jsonSerialize();
+
+        static::assertSame('add_to_cart', $serialized['event']);
+        static::assertSame(25.5, $serialized['ecommerce']['value']);
+        static::assertCount(2, $serialized['ecommerce']['items']);
+        static::assertSame(2, $serialized['ecommerce']['items'][0]['quantity']);
+        static::assertArrayNotHasKey('_once', $serialized);
     }
 
     private function builder(): CartDataBuilder
     {
-        $resolver = $this->createMock(ManufacturerNameResolver::class);
-        $resolver->method('resolve')->willReturn([]);
-
-        return new CartDataBuilder(new ItemFactory(), $resolver);
+        return new CartDataBuilder(new CartLineItemCollector(), $this->lineItemMapper());
     }
 
-    private function cart(): Cart
+    /**
+     * @param list<LineItem>|null $lineItems
+     */
+    private function cart(float $positionPrice, ?array $lineItems = null): Cart
     {
-        $lineItem = new LineItem('line-id', LineItem::PRODUCT_LINE_ITEM_TYPE, 'product-id', 2);
-        $lineItem->setLabel('Testprodukt');
-        $lineItem->setPayload(['productNumber' => 'SW-100']);
-        $lineItem->setPrice(new CalculatedPrice(
-            50.0,
-            100.0,
+        $cart = new Cart('token-1');
+        $cart->setLineItems(new LineItemCollection($lineItems ?? [LineItemFixtures::cartItem('p1', unitPrice: 50.0, quantity: 2)]));
+        $cart->setPrice(new CartPrice(
+            $positionPrice,
+            $positionPrice,
+            $positionPrice,
             new CalculatedTaxCollection(),
             new TaxRuleCollection(),
-            2,
+            CartPrice::TAX_STATE_GROSS,
         ));
-
-        $price = $this->createMock(CartPrice::class);
-        // positionspreis = warensumme ohne versand; totalPrice waere inkl. versand
-        $price->method('getPositionPrice')->willReturn(100.0);
-
-        $cart = $this->createMock(Cart::class);
-        $cart->method('getPrice')->willReturn($price);
-        $cart->method('getLineItems')->willReturn(new LineItemCollection([$lineItem]));
 
         return $cart;
     }
 
-    private function context(): SalesChannelContext
+    private function checkoutContext(): SalesChannelContext
     {
-        $currency = $this->createMock(CurrencyEntity::class);
-        $currency->method('getIsoCode')->willReturn('EUR');
+        $shipping = new ShippingMethodEntity();
+        $shipping->setName('Express');
+        $payment = new PaymentMethodEntity();
+        $payment->setName('Rechnung');
 
         $context = $this->createMock(SalesChannelContext::class);
-        $context->method('getCurrency')->willReturn($currency);
-        $context->method('getContext')->willReturn(Context::createDefaultContext());
+        $context->method('getCurrency')->willReturn($this->salesChannelContext()->getCurrency());
+        $context->method('getContext')->willReturn($this->salesChannelContext()->getContext());
+        $context->method('getShippingMethod')->willReturn($shipping);
+        $context->method('getPaymentMethod')->willReturn($payment);
 
         return $context;
     }

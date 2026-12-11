@@ -1,60 +1,151 @@
-// spaetestens nach dieser zeit duerfen die seiten-events raus, auch wenn der
-// user-data-request noch haengt - lieber ohne user_id messen als gar nicht
-const USER_DATA_TIMEOUT = 1500;
+const SHOPWARE_UPDATE_EVENT = 'CookieConfiguration_Update';
+const BRIDGE_EVENT = 's4gtm:consent-update';
+const GRANTED = 'granted';
+const DENIED = 'denied';
+const ANALYTICS_KEY = 'analytics_storage';
+const AD_STORAGE_KEY = 'ad_storage';
+const AD_USER_DATA_KEY = 'ad_user_data';
+const GOOGLE_COOKIES = {
+    [ANALYTICS_KEY]: [/^_ga($|_)/, /^_gid$/, /^_gat/],
+    [AD_STORAGE_KEY]: [/^_gcl_/, /^_gac_/],
+};
 
 export default class GtmConsentService {
-    constructor(config, dataLayerService) {
+    constructor(config, dataLayer, container, userData, cookies) {
         this._mapping = config.consentMapping || {};
+        this._managed = config.consentManaged === true;
+        this._sendSignals = config.sendConsentSignals === true;
+        this._bridgeEnabled = config.externalCmpBridge === true;
+        this._cookieLifetime = config.consentCookieLifetime || 180;
 
-        this._consentManaged = config.consentManaged === true;
-        this._sendConsentSignals = config.sendConsentSignals === true;
-        this._externalCmpBridge = config.externalCmpBridge === true;
-        this._containerId = config.containerId;
-        this._scriptOrigin = config.scriptOrigin || 'https://www.googletagmanager.com';
-        this._tagInBody = config.tagInBody === true;
-        this._cspNonce = this._resolveNonce();
-        this._loginStatus = config.loginStatus || 'guest';
-        this._dataLayer = dataLayerService;
-        this._userDataUrl = config.userDataUrl || '';
+        this._dataLayer = dataLayer;
+        this._container = container;
+        this._userData = userData;
+        this._cookies = cookies;
 
-        this._ecEnabled = typeof config.enhancedConversions === 'string' && config.enhancedConversions !== 'off';
-        this._ecCookieName = config.enhancedConversionsCookie || '';
-
-        this._grantedAnalytics = false;
-        this._grantedEc = false;
-        this._pushedUser = false;
-        this._pushedEc = false;
-        this._userDataPending = false;
-        this._userDataSettled = false;
-        this._userDataTimer = null;
-
-        this._containerLoaded = config.containerAutoLoaded === true || !this._consentManaged;
-        this._analyticsCookieName = this._resolveCookieFor('analytics_storage') || 's4gtm-analytics';
+        this._granted = { [ANALYTICS_KEY]: !this._managed, [AD_USER_DATA_KEY]: !this._managed };
+        this._signaled = {};
         this._readyCallbacks = [];
     }
 
-    _resolveNonce() {
-        const el = document.querySelector('script[data-s4gtm-bootstrap]');
-        return (el && el.nonce) || '';
-    }
+    init() {
+        this._userData.onSettled(() => this._flushReady());
+        this._apply(this._stateFromCookies(), !this._container.hasBootstrap());
 
-    _resolveCookieFor(consentKey) {
-        return Object.keys(this._mapping).find(
-            (cookieName) => (this._mapping[cookieName] || []).indexOf(consentKey) !== -1,
-        ) || '';
+        document.addEventListener(SHOPWARE_UPDATE_EVENT, (event) => this._onShopwareUpdate(event.detail || {}));
+        if (this._bridgeEnabled) {
+            document.addEventListener(BRIDGE_EVENT, (event) => this.applyExternalConsent(event.detail || {}));
+        }
     }
 
     onReady(callback) {
         if (this._isReady()) {
             callback();
-
             return;
         }
         this._readyCallbacks.push(callback);
     }
 
+    hasAnalyticsConsent() {
+        return this._granted[ANALYTICS_KEY] === true;
+    }
+
+    applyExternalConsent(consentState) {
+        if (!this._bridgeEnabled || !consentState || typeof consentState !== 'object') {
+            return;
+        }
+
+        const state = {};
+        Object.keys(consentState).forEach((key) => {
+            state[key] = consentState[key] === true || consentState[key] === GRANTED ? GRANTED : DENIED;
+        });
+
+        this._syncGateCookies(state);
+        this._apply(state);
+    }
+
+    _onShopwareUpdate(updatedCookies) {
+        const state = {};
+        Object.keys(updatedCookies).forEach((cookieName) => {
+            (this._mapping[cookieName] || []).forEach((consentKey) => {
+                state[consentKey] = updatedCookies[cookieName] ? GRANTED : DENIED;
+            });
+        });
+
+        this._apply(state);
+    }
+
+    _stateFromCookies() {
+        const state = {};
+        Object.keys(this._mapping)
+            .filter((cookieName) => this._cookies.isGranted(cookieName))
+            .forEach((cookieName) => this._mapping[cookieName].forEach((consentKey) => {
+                state[consentKey] = GRANTED;
+            }));
+        return state;
+    }
+
+    _apply(state, signal = true) {
+        const keys = Object.keys(state);
+        this._signal(state, signal);
+
+        keys.forEach((key) => {
+            this._granted[key] = state[key] === GRANTED;
+        });
+        this._removeGoogleCookies(keys.filter((key) => state[key] === DENIED));
+
+        this._userData.sync({
+            analytics: this._granted[ANALYTICS_KEY] === true,
+            adUserData: this._granted[AD_USER_DATA_KEY] === true,
+        });
+
+        if (keys.some((key) => state[key] === GRANTED)) {
+            this._container.load();
+        }
+        this._flushReady();
+    }
+
+    _signal(state, send) {
+        const changed = {};
+        Object.keys(state)
+            .filter((key) => this._signaled[key] !== state[key])
+            .forEach((key) => {
+                changed[key] = state[key];
+                this._signaled[key] = state[key];
+            });
+
+        if (send && this._sendSignals && Object.keys(changed).length > 0) {
+            this._dataLayer.consentUpdate(changed);
+        }
+    }
+
+    _removeGoogleCookies(deniedKeys) {
+        deniedKeys
+            .filter((key) => GOOGLE_COOKIES[key] !== undefined)
+            .forEach((key) => this._cookies.removeMatching(GOOGLE_COOKIES[key]));
+    }
+
+    _syncGateCookies(state) {
+        [ANALYTICS_KEY, AD_USER_DATA_KEY].forEach((consentKey) => {
+            const cookieName = this._cookieFor(consentKey);
+            if (!cookieName || !(consentKey in state)) {
+                return;
+            }
+
+            if (state[consentKey] === GRANTED) {
+                this._cookies.grant(cookieName, this._cookieLifetime);
+            } else {
+                this._cookies.remove(cookieName);
+            }
+        });
+    }
+
+    _cookieFor(consentKey) {
+        return Object.keys(this._mapping).find((cookieName) => this._mapping[cookieName].indexOf(consentKey) !== -1) || '';
+    }
+
     _isReady() {
-        return this._containerLoaded && this._userDataSettled;
+        return this._container.isLoaded() && this._userData.isSettled();
     }
 
     _flushReady() {
@@ -65,257 +156,5 @@ export default class GtmConsentService {
         const callbacks = this._readyCallbacks;
         this._readyCallbacks = [];
         callbacks.forEach((callback) => callback());
-    }
-
-    init() {
-        if (!this._consentManaged) {
-            this._grantedAnalytics = true;
-            this._grantedEc = true;
-        }
-
-        this._applyFromCookies();
-
-        document.addEventListener('CookieConfiguration_Update', this._onConsentUpdate.bind(this));
-
-        if (this._externalCmpBridge) {
-            document.addEventListener('s4gtm:consent-update', this._onExternalConsentUpdate.bind(this));
-        }
-    }
-
-    _onExternalConsentUpdate(event) {
-        this.applyExternalConsent(event && event.detail ? event.detail : {});
-    }
-
-    applyExternalConsent(consentState) {
-        if (!this._externalCmpBridge || !consentState || typeof consentState !== 'object') {
-            return;
-        }
-
-        const state = {};
-        let anyGranted = false;
-
-        Object.keys(consentState).forEach((key) => {
-            const granted = consentState[key] === true || consentState[key] === 'granted';
-            state[key] = granted ? 'granted' : 'denied';
-            if (granted) {
-                anyGranted = true;
-            }
-        });
-
-        if (Object.keys(state).length === 0) {
-            return;
-        }
-
-        this._syncGateCookies(state);
-        this._apply(state, state.ad_user_data === 'granted', anyGranted);
-    }
-
-    _applyFromCookies() {
-        const state = {};
-        let anyGranted = false;
-
-        Object.keys(this._mapping).forEach((cookieName) => {
-            if (!this._isCookieGranted(cookieName)) {
-                return;
-            }
-            anyGranted = true;
-            this._mapping[cookieName].forEach((consentKey) => {
-                state[consentKey] = 'granted';
-            });
-        });
-
-        this._apply(state, this._isCookieGranted(this._ecCookieName), anyGranted);
-    }
-
-    _onConsentUpdate(event) {
-        const updated = event.detail || {};
-        const state = {};
-        let anyGranted = false;
-
-        Object.keys(updated).forEach((cookieName) => {
-            const consentKeys = this._mapping[cookieName];
-            if (!consentKeys) {
-                return;
-            }
-            const value = updated[cookieName] ? 'granted' : 'denied';
-            if (updated[cookieName]) {
-                anyGranted = true;
-            }
-            consentKeys.forEach((consentKey) => {
-                state[consentKey] = value;
-            });
-        });
-
-        this._apply(state, updated[this._ecCookieName] === true, anyGranted);
-    }
-
-    _apply(state, ecGranted, anyGranted) {
-        if (this._sendConsentSignals) {
-            this._dataLayer.consentUpdate(state);
-        }
-
-        if (state.analytics_storage === 'granted') {
-            this._grantedAnalytics = true;
-        }
-        if (ecGranted) {
-            this._grantedEc = true;
-        }
-
-        this._syncUserData();
-
-        if (anyGranted) {
-            this._loadContainer();
-        }
-    }
-
-    _syncGateCookies(state) {
-        if ('analytics_storage' in state) {
-            this._syncCookie(this._analyticsCookieName, state.analytics_storage === 'granted');
-        }
-        if (this._ecCookieName && 'ad_user_data' in state) {
-            this._syncCookie(this._ecCookieName, state.ad_user_data === 'granted');
-        }
-    }
-
-    _syncCookie(name, granted) {
-        if (!name) {
-            return;
-        }
-
-        const secure = window.location.protocol === 'https:' ? '; Secure' : '';
-        if (granted) {
-            const maxAge = 60 * 60 * 24 * 30;
-            document.cookie = `${name}=1; path=/; max-age=${maxAge}; SameSite=Lax${secure}`;
-        } else {
-            document.cookie = `${name}=; path=/; max-age=0; SameSite=Lax${secure}`;
-        }
-    }
-
-    _syncUserData() {
-        if (this._userDataPending) {
-            return;
-        }
-
-        if (!this._userDataUrl) {
-            this._settleUserData();
-
-            return;
-        }
-
-        const needUser = this._grantedAnalytics && !this._pushedUser;
-        const needEc = this._ecEnabled && this._grantedEc && !this._pushedEc;
-        if (!needUser && !needEc) {
-            this._settleUserData();
-
-            return;
-        }
-
-        if (this._loginStatus !== 'logged-in') {
-            this._pushedUser = true;
-            this._pushedEc = true;
-            this._settleUserData();
-
-            return;
-        }
-
-        this._userDataPending = true;
-        this._startUserDataDeadline();
-
-        fetch(this._userDataUrl, {
-            headers: { 'X-Requested-With': 'XMLHttpRequest' },
-            credentials: 'same-origin',
-        })
-            .then((response) => (response.ok ? response.json() : null))
-            .then((payload) => {
-                this._userDataPending = false;
-
-                if (payload) {
-                    const user = payload.user;
-                    if (!this._pushedUser && user && typeof user === 'object' && Object.keys(user).length > 0) {
-                        this._dataLayer.push({ user });
-                    }
-                    const ec = payload.enhancedConversion;
-                    if (!this._pushedEc && ec && typeof ec === 'object' && Object.keys(ec).length > 0) {
-                        this._dataLayer.push({ enhancedConversion: ec });
-                    }
-                }
-
-                if (this._grantedAnalytics) {
-                    this._pushedUser = true;
-                }
-                if (this._ecEnabled && this._grantedEc) {
-                    this._pushedEc = true;
-                }
-
-                this._syncUserData();
-            })
-            .catch(() => {
-                this._userDataPending = false;
-                this._settleUserData();
-            });
-    }
-
-    _startUserDataDeadline() {
-        if (this._userDataTimer !== null || this._userDataSettled) {
-            return;
-        }
-
-        this._userDataTimer = window.setTimeout(() => {
-            this._userDataTimer = null;
-            this._settleUserData();
-        }, USER_DATA_TIMEOUT);
-    }
-
-    _settleUserData() {
-        if (this._userDataTimer !== null) {
-            window.clearTimeout(this._userDataTimer);
-            this._userDataTimer = null;
-        }
-        if (this._userDataSettled) {
-            return;
-        }
-
-        this._userDataSettled = true;
-        this._flushReady();
-    }
-
-    _loadContainer() {
-        if (this._containerLoaded || !this._containerId) {
-            return;
-        }
-        this._containerLoaded = true;
-
-        const nonce = this._cspNonce;
-        const inBody = this._tagInBody;
-        const origin = this._scriptOrigin;
-        (function loadGtm(w, d, s, l, i) {
-            w[l] = w[l] || [];
-            w[l].push({ 'gtm.start': new Date().getTime(), event: 'gtm.js' });
-            const j = d.createElement(s);
-            j.async = true;
-            if (nonce) {
-                j.setAttribute('nonce', nonce);
-            }
-            j.src = origin + '/gtm.js?id=' + i;
-
-            const anchor = inBody ? null : d.getElementsByTagName(s)[0];
-            if (anchor && anchor.parentNode) {
-                anchor.parentNode.insertBefore(j, anchor);
-            } else {
-                (d.body || d.head || d.documentElement).appendChild(j);
-            }
-        }(window, document, 'script', 'dataLayer', this._containerId));
-
-        this._flushReady();
-    }
-
-    _isCookieGranted(name) {
-        if (!name) {
-            return false;
-        }
-        return document.cookie.split('; ').some((entry) => {
-            const [key, value] = entry.split('=');
-            return key === name && value === '1';
-        });
     }
 }

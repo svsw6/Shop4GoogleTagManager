@@ -8,6 +8,8 @@ use Shopware\Core\System\SystemConfig\SystemConfigService;
 class ConfigService
 {
     private const PREFIX = 'Shop4GoogleTagManager.config.';
+    private const STD_EVENT_DEFAULT = true;
+
     public const DEFAULTS = [
         'active' => true,
         'debug' => false,
@@ -23,18 +25,32 @@ class ConfigService
         'trackCustomForms' => false,
         'anonymizeSearchTerm' => false,
         'advancedConsentMode' => false,
-        'eagerCheckoutLoad' => false,
+        'serverSidePurchase' => false,
+        'trackRefunds' => false,
     ];
+
     public const INT_DEFAULTS = [
         'consentWaitForUpdate' => PluginConfig::DEFAULT_WAIT_FOR_UPDATE,
+        'consentCookieLifetime' => PluginConfig::DEFAULT_COOKIE_LIFETIME,
     ];
+
+    public const INT_LIMITS = [
+        'consentWaitForUpdate' => [0, PluginConfig::MAX_WAIT_FOR_UPDATE],
+        'consentCookieLifetime' => [PluginConfig::MIN_COOKIE_LIFETIME, PluginConfig::MAX_COOKIE_LIFETIME],
+    ];
+
     public const ENUM_DEFAULTS = [
         'consentSource' => [PluginConfig::SOURCES, PluginConfig::SOURCE_SHOPWARE],
         'tagPosition' => [PluginConfig::POSITIONS, PluginConfig::POSITION_HEAD],
         'enhancedConversions' => [PluginConfig::EC_MODES, PluginConfig::EC_OFF],
     ];
 
-    private const STD_EVENT_DEFAULT = true;
+    public const PATTERN_FIELDS = [
+        'containerId' => PluginConfig::CONTAINER_ID_PATTERN,
+        'serverContainerUrl' => PluginConfig::SERVER_CONTAINER_URL_PATTERN,
+        'measurementId' => PluginConfig::MEASUREMENT_ID_PATTERN,
+        'apiSecret' => PluginConfig::API_SECRET_PATTERN,
+    ];
 
     /** @var array<string, PluginConfig> */
     private array $configCache = [];
@@ -56,11 +72,34 @@ class ConfigService
         return $this->configCache[$salesChannelId ?? ''] ??= $this->buildConfig($salesChannelId);
     }
 
+    public function isStandardEventEnabled(string $event, ?string $salesChannelId = null): bool
+    {
+        return $this->getBool('std.' . $event, $salesChannelId, self::STD_EVENT_DEFAULT);
+    }
+
+    /**
+     * @return array{ga4Event: string, payload: array<string, mixed>}
+     */
+    public function getStandardEventOverride(string $event, ?string $salesChannelId = null): array
+    {
+        $cacheKey = ($salesChannelId ?? '') . '|' . $event;
+
+        return $this->overrideCache[$cacheKey] ??= $this->buildStandardEventOverride($event, $salesChannelId);
+    }
+
+    /**
+     * @return array<string, array{active: bool, ga4Event: string, payload: array<string, mixed>}>
+     */
+    public function getClientEventConfig(?string $salesChannelId = null): array
+    {
+        return $this->clientEventConfigCache[$salesChannelId ?? ''] ??= $this->buildClientEventConfig($salesChannelId);
+    }
+
     private function buildConfig(?string $salesChannelId): PluginConfig
     {
         return new PluginConfig(
             active: $this->getBool('active', $salesChannelId),
-            containerId: $this->getContainerId($salesChannelId),
+            containerId: $this->getPatternString('containerId', $salesChannelId),
             debug: $this->getBool('debug', $salesChannelId),
             dataLayerEnabled: $this->getBool('dataLayerEnabled', $salesChannelId),
             enhancedEcommerce: $this->getBool('enhancedEcommerce', $salesChannelId),
@@ -77,24 +116,19 @@ class ConfigService
             tagPosition: $this->getEnum('tagPosition', $salesChannelId),
             enhancedConversions: $this->getEnum('enhancedConversions', $salesChannelId),
             anonymizeSearchTerm: $this->getBool('anonymizeSearchTerm', $salesChannelId),
-            eagerCheckoutLoad: $this->getBool('eagerCheckoutLoad', $salesChannelId),
             consentWaitForUpdate: $this->getInt('consentWaitForUpdate', $salesChannelId),
-            serverContainerUrl: $this->getServerContainerUrl($salesChannelId),
+            serverContainerUrl: rtrim($this->getPatternString('serverContainerUrl', $salesChannelId, '/'), '/'),
+            consentCookieLifetime: $this->getInt('consentCookieLifetime', $salesChannelId),
+            measurementId: $this->getPatternString('measurementId', $salesChannelId),
+            apiSecret: $this->getPatternString('apiSecret', $salesChannelId),
+            serverSidePurchase: $this->getBool('serverSidePurchase', $salesChannelId),
+            trackRefunds: $this->getBool('trackRefunds', $salesChannelId),
         );
     }
 
-    public function isStandardEventEnabled(string $event, ?string $salesChannelId = null): bool
-    {
-        return $this->getBool('std.' . $event, $salesChannelId, self::STD_EVENT_DEFAULT);
-    }
-
-    public function getStandardEventOverride(string $event, ?string $salesChannelId = null): array
-    {
-        $cacheKey = ($salesChannelId ?? '') . '|' . $event;
-
-        return $this->overrideCache[$cacheKey] ??= $this->buildStandardEventOverride($event, $salesChannelId);
-    }
-
+    /**
+     * @return array{ga4Event: string, payload: array<string, mixed>}
+     */
     private function buildStandardEventOverride(string $event, ?string $salesChannelId): array
     {
         $value = $this->systemConfigService->get(self::PREFIX . 'stdOverride.' . $event, $salesChannelId);
@@ -109,11 +143,9 @@ class ConfigService
         ];
     }
 
-    public function getClientEventConfig(?string $salesChannelId = null): array
-    {
-        return $this->clientEventConfigCache[$salesChannelId ?? ''] ??= $this->buildClientEventConfig($salesChannelId);
-    }
-
+    /**
+     * @return array<string, array{active: bool, ga4Event: string, payload: array<string, mixed>}>
+     */
     private function buildClientEventConfig(?string $salesChannelId): array
     {
         $config = [];
@@ -132,60 +164,36 @@ class ConfigService
     private function getBool(string $key, ?string $salesChannelId, ?bool $default = null): bool
     {
         $value = $this->systemConfigService->get(self::PREFIX . $key, $salesChannelId);
-
         if ($value !== null) {
             return (bool) $value;
         }
 
-        if ($default !== null) {
-            return $default;
-        }
-
-        if (!\array_key_exists($key, self::DEFAULTS)) {
-            throw new \LogicException(sprintf(
-                'Kein Default fuer Config-Schluessel "%s": entweder in ConfigService::DEFAULTS aufnehmen oder $default uebergeben.',
-                $key,
-            ));
-        }
-
-        return self::DEFAULTS[$key];
+        return $default ?? self::DEFAULTS[$key] ?? throw new \LogicException(sprintf('No default for config key "%s".', $key));
     }
 
     private function getInt(string $key, ?string $salesChannelId): int
     {
-        if (!isset(self::INT_DEFAULTS[$key])) {
-            throw new \LogicException(sprintf('Kein Int-Default fuer Config-Schluessel "%s".', $key));
-        }
+        $default = self::INT_DEFAULTS[$key] ?? throw new \LogicException(sprintf('No int default for config key "%s".', $key));
+        [$min, $max] = self::INT_LIMITS[$key];
 
         $value = $this->systemConfigService->get(self::PREFIX . $key, $salesChannelId);
-        $int = is_numeric($value) ? (int) $value : self::INT_DEFAULTS[$key];
 
-        return max(0, min(PluginConfig::MAX_WAIT_FOR_UPDATE, $int));
+        return max($min, min($max, is_numeric($value) ? (int) $value : $default));
     }
 
     private function getEnum(string $key, ?string $salesChannelId): string
     {
-        if (!isset(self::ENUM_DEFAULTS[$key])) {
-            throw new \LogicException(sprintf('Kein Enum-Default fuer Config-Schluessel "%s".', $key));
-        }
+        [$allowed, $default] = self::ENUM_DEFAULTS[$key] ?? throw new \LogicException(sprintf('No enum default for config key "%s".', $key));
 
-        [$allowed, $default] = self::ENUM_DEFAULTS[$key];
         $value = $this->systemConfigService->get(self::PREFIX . $key, $salesChannelId);
 
         return is_string($value) && in_array($value, $allowed, true) ? $value : $default;
     }
 
-    private function getServerContainerUrl(?string $salesChannelId): string
+    private function getPatternString(string $key, ?string $salesChannelId, string $trimCharacters = ''): string
     {
-        $value = rtrim(trim($this->systemConfigService->getString(self::PREFIX . 'serverContainerUrl', $salesChannelId)), '/');
+        $value = rtrim(trim($this->systemConfigService->getString(self::PREFIX . $key, $salesChannelId)), $trimCharacters);
 
-        return preg_match(PluginConfig::SERVER_CONTAINER_URL_PATTERN, $value) === 1 ? $value : '';
-    }
-
-    private function getContainerId(?string $salesChannelId): string
-    {
-        $value = trim($this->systemConfigService->getString(self::PREFIX . 'containerId', $salesChannelId));
-
-        return preg_match(PluginConfig::CONTAINER_ID_PATTERN, $value) === 1 ? $value : '';
+        return preg_match(self::PATTERN_FIELDS[$key], $value) === 1 ? $value : '';
     }
 }

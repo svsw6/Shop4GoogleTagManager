@@ -11,10 +11,15 @@ use Shopware\Core\Checkout\Customer\Event\CustomerLoginEvent;
 use Shopware\Core\Checkout\Customer\Event\CustomerLogoutEvent;
 use Shopware\Core\Checkout\Customer\Event\CustomerRegisterEvent;
 use Shopware\Core\Content\Newsletter\Event\NewsletterConfirmEvent;
+use Shopware\Core\Content\Newsletter\SalesChannel\NewsletterSubscribeRoute;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 
 class CustomerSubscriber implements EventSubscriberInterface
 {
+    private const METHOD_SHOPWARE = 'shopware';
+    private const METHOD_DIRECT = 'direct';
+    private const METHOD_DOUBLE_OPT_IN = 'double-opt-in';
+
     public function __construct(
         private readonly ConfigService $configService,
         private readonly PendingEventStore $pendingEventStore,
@@ -35,75 +40,59 @@ class CustomerSubscriber implements EventSubscriberInterface
 
     public function onLogin(CustomerLoginEvent $event): void
     {
-        $this->guard('login', function () use ($event): void {
-            if (!$this->isCustomerEventActive('login', $event->getSalesChannelId())) {
-                return;
-            }
+        if ($event->getCustomer()->getGuest()) {
+            return;
+        }
 
-            $this->addEvent(new DataLayerEvent('login', ['method' => 'shopware']), $event->getSalesChannelId());
-        });
+        $this->queue(new DataLayerEvent('login', ['method' => self::METHOD_SHOPWARE]), $event->getSalesChannelId());
     }
 
     public function onLogout(CustomerLogoutEvent $event): void
     {
-        $this->guard('logout', function () use ($event): void {
-            if (!$this->isCustomerEventActive('logout', $event->getSalesChannelId())) {
-                return;
-            }
+        if ($event->getCustomer()->getGuest()) {
+            return;
+        }
 
-            $this->addEvent(new DataLayerEvent('logout'), $event->getSalesChannelId());
-        });
+        $this->queue(new DataLayerEvent('logout'), $event->getSalesChannelId());
     }
 
     public function onRegister(CustomerRegisterEvent $event): void
     {
-        $this->guard('sign_up', function () use ($event): void {
-            if (!$this->isCustomerEventActive('sign_up', $event->getSalesChannelId())) {
-                return;
-            }
+        if ($event->getCustomer()->getGuest()) {
+            return;
+        }
 
-            $this->addEvent(new DataLayerEvent('sign_up', ['method' => 'shopware']), $event->getSalesChannelId());
-        });
+        $this->queue(new DataLayerEvent('sign_up', ['method' => self::METHOD_SHOPWARE]), $event->getSalesChannelId());
     }
 
     public function onNewsletterConfirm(NewsletterConfirmEvent $event): void
     {
-        $this->guard('newsletter_signup', function () use ($event): void {
-            $config = $this->configService->getConfig($event->getSalesChannelId());
-            if (!$config->isOperational()
-                || !$config->dataLayerEnabled
-                || !$config->trackNewsletter
-                || !$this->configService->isStandardEventEnabled('newsletter_signup', $event->getSalesChannelId())
+        if (!$this->configService->getConfig($event->getSalesChannelId())->trackNewsletter) {
+            return;
+        }
+
+        $isDirect = $event->getNewsletterRecipient()->getStatus() === NewsletterSubscribeRoute::STATUS_DIRECT;
+
+        $this->queue(
+            new DataLayerEvent('newsletter_signup', ['method' => $isDirect ? self::METHOD_DIRECT : self::METHOD_DOUBLE_OPT_IN]),
+            $event->getSalesChannelId(),
+        );
+    }
+
+    private function queue(DataLayerEvent $event, string $salesChannelId): void
+    {
+        try {
+            if (!$this->configService->getConfig($salesChannelId)->tracksEvents()
+                || !$this->configService->isStandardEventEnabled($event->event, $salesChannelId)
             ) {
                 return;
             }
 
-            $this->addEvent(new DataLayerEvent('newsletter_signup', ['method' => 'double-opt-in']), $event->getSalesChannelId());
-        });
-    }
-
-    private function addEvent(DataLayerEvent $event, string $salesChannelId): void
-    {
-        $this->pendingEventStore->add($this->standardEventDecorator->apply($event, $salesChannelId));
-    }
-
-    private function guard(string $eventName, callable $fn): void
-    {
-        try {
-            $fn();
+            $this->pendingEventStore->add($this->standardEventDecorator->apply($event, $salesChannelId));
         } catch (\Throwable $exception) {
-            $this->logger->error('s4gtm: aufbau von ' . $eventName . ' fehlgeschlagen', [
+            $this->logger->error('s4gtm: queueing ' . $event->event . ' failed', [
                 'exception' => $exception->getMessage(),
             ]);
         }
-    }
-
-    private function isCustomerEventActive(string $event, string $salesChannelId): bool
-    {
-        $config = $this->configService->getConfig($salesChannelId);
-
-        return $config->isOperational()
-            && $config->dataLayerEnabled
-            && $this->configService->isStandardEventEnabled($event, $salesChannelId);
     }
 }

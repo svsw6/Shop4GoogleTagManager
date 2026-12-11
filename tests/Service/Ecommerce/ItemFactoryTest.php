@@ -30,7 +30,6 @@ class ItemFactoryTest extends TestCase
         static::assertSame('Testprodukt', $item['item_name']);
         static::assertSame('ACME', $item['item_brand']);
         static::assertSame(3, $item['quantity']);
-        // preis wird kaufmaennisch auf zwei stellen gerundet
         static::assertSame(20.0, $item['price']);
     }
 
@@ -38,7 +37,6 @@ class ItemFactoryTest extends TestCase
     {
         $lineItem = new LineItem('line-id', LineItem::PRODUCT_LINE_ITEM_TYPE, 'product-id', 1);
         $lineItem->setLabel('Variantenprodukt');
-        // entspricht dem core-payload (ProductCartProcessor: 'options' => getVariation())
         $lineItem->setPayload([
             'productNumber' => 'SW-200',
             'options' => [

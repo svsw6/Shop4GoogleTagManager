@@ -36,7 +36,6 @@ export default class GtmDataLayerService {
 
     _log(type, payload) {
         if (this._debug) {
-            // eslint-disable-next-line no-console
             console.log('[s4gtm]', type, payload);
         }
     }

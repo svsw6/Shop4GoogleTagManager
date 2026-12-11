@@ -83,7 +83,6 @@ class PayloadValidatorTest extends TestCase
     {
         static::assertTrue($this->validator->isWithinLimits(str_repeat('a', PayloadValidator::MAX_VALUE_LENGTH), 1));
         static::assertFalse($this->validator->isWithinLimits(str_repeat('a', PayloadValidator::MAX_VALUE_LENGTH + 1), 1));
-        // nicht-string-skalare bleiben unberuehrt
         static::assertTrue($this->validator->isWithinLimits(42, 1));
         static::assertTrue($this->validator->isWithinLimits(true, 1));
         static::assertTrue($this->validator->isWithinLimits(null, 1));

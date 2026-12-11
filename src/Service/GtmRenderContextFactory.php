@@ -4,14 +4,14 @@ namespace Shop4GoogleTagManager\Service;
 
 use Shop4GoogleTagManager\Struct\DataLayerEvent;
 use Shop4GoogleTagManager\Struct\PluginConfig;
-use Shopware\Core\Framework\Context;
-use Shopware\Core\PlatformRequest;
+use Shop4GoogleTagManager\Subscriber\ProductPageSubscriber;
 use Shopware\Core\System\SalesChannel\SalesChannelContext;
 use Symfony\Component\HttpFoundation\Request;
 
 class GtmRenderContextFactory
 {
     private const NONCE_PATTERN = '/^[A-Za-z0-9+\/_-]{8,256}={0,2}$/';
+    private const ERROR_VIEW_FRAGMENT = '/page/error/';
 
     public function __construct(
         private readonly ConfigService $configService,
@@ -22,96 +22,64 @@ class GtmRenderContextFactory
     ) {
     }
 
+    /**
+     * @return array<string, mixed>
+     */
     public function build(SalesChannelContext $context, Request $request, string $view = ''): array
     {
-        $salesChannelId = $context->getSalesChannel()->getId();
+        $salesChannelId = $context->getSalesChannelId();
         $config = $this->configService->getConfig($salesChannelId);
 
         return [
             's4gtmConfig' => $config,
-            's4gtmConsentDefault' => $this->consentService->getDefaultConsentState(
-                $salesChannelId,
-                null,
-                $this->resolveServerSideGrants($request, $salesChannelId),
-            ),
+            's4gtmConsentDefault' => $this->consentService->getDefaultConsentState($salesChannelId),
             's4gtmConsentMapping' => $this->consentService->getCookieConsentMapping($salesChannelId),
-            's4gtmEnhancedConversionsCookie' => $this->consentService->getEnhancedConversionsCookie($salesChannelId),
             's4gtmBaseDataLayer' => $this->dataLayerService->buildBaseDataLayer($context, $request->getLocale()),
-            's4gtmGlobalEvents' => ($config->dataLayerEnabled && !$request->isXmlHttpRequest())
-                ? $this->resolveGlobalEvents($salesChannelId, $context->getContext())
-                : [],
+            's4gtmGlobalEvents' => $this->globalEvents($config, $context, $request),
             's4gtmClientEvents' => $this->configService->getClientEventConfig($salesChannelId),
-            's4gtmCspNonce' => $this->resolveCspNonce($request),
-            's4gtmHasUserData' => $this->hasUserData($config),
+            's4gtmCspNonce' => $this->cspNonce($request),
             's4gtmNavigationCategoryId' => $context->getSalesChannel()->getNavigationCategoryId(),
             's4gtmPendingCookie' => PendingEventStore::FLAG_COOKIE,
-            's4gtmHasPendingEvents' => $this->shouldSignalPending($config, $request, $view)
-                && $this->pendingEventStore->hasPending(),
-            's4gtmContainerLoaded' => $config->autoLoadsContainer()
-                || $this->shouldEagerLoadCheckout($config, $request, $salesChannelId),
+            's4gtmHasPendingEvents' => $this->hasPendingEvents($config, $request, $view),
+            's4gtmListMaxItems' => ProductPageSubscriber::MAX_LIST_ITEMS,
         ];
     }
 
     /**
-     * @return list<string>
+     * @return list<array<string, mixed>>
      */
-    private function resolveServerSideGrants(Request $request, ?string $salesChannelId): array
+    private function globalEvents(PluginConfig $config, SalesChannelContext $context, Request $request): array
     {
-        if (!$request->attributes->has(PlatformRequest::ATTRIBUTE_NO_STORE)) {
+        if (!$config->dataLayerEnabled || $request->isXmlHttpRequest()) {
             return [];
         }
 
-        return $this->consentService->resolveGrantedConsentKeys($request->cookies->all(), $salesChannelId);
+        $events = $this->customEventService->getEventsForContext(
+            GtmEventCatalog::CONTEXT_GLOBAL,
+            $context->getSalesChannelId(),
+            $context->getContext(),
+        );
+
+        return array_map(static fn (DataLayerEvent $event): array => $event->jsonSerialize(), $events);
     }
 
-    private function shouldEagerLoadCheckout(PluginConfig $config, Request $request, ?string $salesChannelId): bool
+    private function hasPendingEvents(PluginConfig $config, Request $request, string $view): bool
     {
-        if (!$config->eagerCheckoutLoad || !$config->isConsentManaged() || $config->autoLoadsContainer()) {
+        if (!$config->dataLayerEnabled
+            || $request->isXmlHttpRequest()
+            || StorefrontRequest::isCacheable($request)
+            || str_contains($view, self::ERROR_VIEW_FRAGMENT)
+        ) {
             return false;
         }
 
-        $route = (string) $request->attributes->get('_route');
-        if (!str_starts_with($route, 'frontend.checkout.')) {
-            return false;
-        }
-
-        return $this->consentService->resolveGrantedConsentKeys($request->cookies->all(), $salesChannelId) !== [];
+        return $this->pendingEventStore->hasPending();
     }
 
-    private function hasUserData(PluginConfig $config): bool
-    {
-        return $config->customerTracking
-            || $config->userIdTracking
-            || $config->enhancedConversionsEnabled();
-    }
-
-    private function shouldSignalPending(PluginConfig $config, Request $request, string $view): bool
-    {
-        if (!$config->dataLayerEnabled || $request->isXmlHttpRequest()) {
-            return false;
-        }
-
-        return !str_contains($view, '/page/error/');
-    }
-
-    private function resolveCspNonce(Request $request): string
+    private function cspNonce(Request $request): string
     {
         $nonce = $request->attributes->get('csp_nonce');
 
-        return (is_string($nonce) && preg_match(self::NONCE_PATTERN, $nonce) === 1) ? $nonce : '';
-    }
-
-    private function resolveGlobalEvents(string $salesChannelId, Context $context): array
-    {
-        $events = $this->customEventService->getEventsForContext(
-            GtmEventCatalog::CONTEXT_GLOBAL,
-            $salesChannelId,
-            $context,
-        );
-
-        return array_map(
-            static fn (DataLayerEvent $event): array => $event->jsonSerialize(),
-            $events,
-        );
+        return \is_string($nonce) && preg_match(self::NONCE_PATTERN, $nonce) === 1 ? $nonce : '';
     }
 }

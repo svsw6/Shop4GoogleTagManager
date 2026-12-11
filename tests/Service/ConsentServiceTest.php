@@ -2,26 +2,25 @@
 
 namespace Shop4GoogleTagManager\Tests\Service;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
-use Shop4GoogleTagManager\Service\ConfigService;
 use Shop4GoogleTagManager\Service\ConsentService;
-use Shop4GoogleTagManager\Struct\PluginConfig;
+use Shop4GoogleTagManager\Tests\Support\BuildsConfigService;
+use Symfony\Component\HttpFoundation\Request;
 
 class ConsentServiceTest extends TestCase
 {
+    use BuildsConfigService;
+
     public function testDefaultStateIsDeniedForShopwareSource(): void
     {
-        $service = new ConsentService($this->configService(consentSource: 'shopware', remarketing: true));
-
-        $state = $service->getDefaultConsentState('sc');
+        $state = $this->service(['consentSource' => 'shopware', 'remarketing' => true])->getDefaultConsentState('sc');
 
         static::assertSame('denied', $state['ad_storage']);
         static::assertSame('denied', $state['analytics_storage']);
         static::assertSame('denied', $state['ad_user_data']);
         static::assertSame('denied', $state['ad_personalization']);
-        // personalisierung ist nicht technisch notwendig -> vor consent ebenfalls "denied"
         static::assertSame('denied', $state['personalization_storage']);
-        // security und functionality bleiben grundsaetzlich erlaubt
         static::assertSame('granted', $state['security_storage']);
         static::assertSame('granted', $state['functionality_storage']);
         static::assertSame(500, $state['wait_for_update']);
@@ -29,218 +28,131 @@ class ConsentServiceTest extends TestCase
 
     public function testWaitForUpdateUsesConfiguredValue(): void
     {
-        $service = new ConsentService(
-            $this->configService(consentSource: 'shopware', remarketing: true, consentWaitForUpdate: 200),
-        );
+        $state = $this->service(['consentWaitForUpdate' => 200])->getDefaultConsentState('sc');
 
-        static::assertSame(200, $service->getDefaultConsentState('sc')['wait_for_update']);
-    }
-
-    public function testWaitForUpdateOverrideWinsOverConfig(): void
-    {
-        $service = new ConsentService(
-            $this->configService(consentSource: 'shopware', remarketing: true, consentWaitForUpdate: 500),
-        );
-
-        static::assertSame(0, $service->getDefaultConsentState('sc', 0)['wait_for_update']);
-    }
-
-    public function testAlreadyGrantedPurposesAreRaisedInDefaultState(): void
-    {
-        // sonst feuert ein serverseitig geladener container erst cookielos und wartet auf das
-        // consent-update aus dem storefront-bundle - genau im checkout, wo es am teuersten ist
-        $service = new ConsentService($this->configService(consentSource: 'shopware', remarketing: true));
-
-        $state = $service->getDefaultConsentState('sc', null, ['analytics_storage']);
-
-        static::assertSame('granted', $state['analytics_storage']);
-        // nicht erteilte zwecke bleiben unberuehrt
-        static::assertSame('denied', $state['ad_storage']);
-        static::assertSame('denied', $state['ad_user_data']);
-    }
-
-    public function testUnknownGrantedKeysAreIgnored(): void
-    {
-        $service = new ConsentService($this->configService(consentSource: 'shopware', remarketing: true));
-
-        $state = $service->getDefaultConsentState('sc', null, ['wait_for_update', 'erfunden']);
-
-        static::assertSame(500, $state['wait_for_update']);
-        static::assertArrayNotHasKey('erfunden', $state);
-    }
-
-    public function testResolveGrantedConsentKeysReadsCookies(): void
-    {
-        $service = new ConsentService($this->configService(consentSource: 'shopware', remarketing: true));
-
-        $granted = $service->resolveGrantedConsentKeys([ConsentService::COOKIE_ANALYTICS => '1'], 'sc');
-
-        static::assertSame(['analytics_storage'], $granted);
-    }
-
-    public function testResolveGrantedConsentKeysIgnoresForeignAndUnsetCookies(): void
-    {
-        $service = new ConsentService($this->configService(consentSource: 'shopware', remarketing: true));
-
-        $granted = $service->resolveGrantedConsentKeys([
-            ConsentService::COOKIE_ANALYTICS => '0',
-            'irgendein-anderes-cookie' => '1',
-        ], 'sc');
-
-        static::assertSame([], $granted);
-    }
-
-    public function testResolveGrantedConsentKeysExpandsMarketingCookie(): void
-    {
-        $service = new ConsentService($this->configService(consentSource: 'shopware', remarketing: true));
-
-        $granted = $service->resolveGrantedConsentKeys([ConsentService::COOKIE_MARKETING => '1'], 'sc');
-
-        static::assertContains('ad_storage', $granted);
-        static::assertContains('ad_user_data', $granted);
-        static::assertContains('ad_personalization', $granted);
-        static::assertNotContains('analytics_storage', $granted);
-    }
-
-    public function testEnhancedConversionsCookieOnlyExistsWhenEnabled(): void
-    {
-        $off = new ConsentService($this->configService(consentSource: 'shopware', remarketing: true));
-        static::assertNull($off->getEnhancedConversionsCookie('sc'));
-
-        $on = new ConsentService(
-            $this->configService(consentSource: 'shopware', remarketing: true, enhancedConversions: 'email'),
-        );
-        static::assertSame(ConsentService::COOKIE_ENHANCED, $on->getEnhancedConversionsCookie('sc'));
+        static::assertSame(200, $state['wait_for_update']);
     }
 
     public function testDefaultStateIsDeniedForExternalCmpSource(): void
     {
-        // auch der externe cmp gilt als verwaltete quelle -> defaults bleiben "denied"
-        $service = new ConsentService($this->configService(consentSource: 'cmp', remarketing: true));
-
-        $state = $service->getDefaultConsentState('sc');
+        $state = $this->service(['consentSource' => 'cmp', 'remarketing' => true])->getDefaultConsentState('sc');
 
         static::assertSame('denied', $state['ad_storage']);
         static::assertSame('denied', $state['analytics_storage']);
         static::assertSame('denied', $state['personalization_storage']);
     }
 
-    public function testDefaultStateIsGrantedWhenConsentNotManaged(): void
+    public function testDefaultStateIsGrantedWhenConsentIsNotManaged(): void
     {
-        // quelle "keine cookies" -> bewusst kein consent-management
-        $service = new ConsentService($this->configService(consentSource: 'none', remarketing: true));
-
-        $state = $service->getDefaultConsentState('sc');
+        $state = $this->service(['consentSource' => 'none', 'remarketing' => true])->getDefaultConsentState('sc');
 
         static::assertSame('granted', $state['ad_storage']);
         static::assertSame('granted', $state['analytics_storage']);
         static::assertSame('granted', $state['personalization_storage']);
     }
 
-    public function testAdSignalsStayDeniedWhenRemarketingDisabled(): void
+    public function testAdSignalsStayDeniedWhenRemarketingIsDisabled(): void
     {
-        // ohne consent-management waeren die signale "granted" – remarketing=false haelt die
-        // werbebezogenen signale dennoch auf "denied", analytics bleibt unberuehrt.
-        $service = new ConsentService($this->configService(consentSource: 'none', remarketing: false));
-
-        $state = $service->getDefaultConsentState('sc');
+        $state = $this->service(['consentSource' => 'none', 'remarketing' => false])->getDefaultConsentState('sc');
 
         static::assertSame('denied', $state['ad_storage']);
         static::assertSame('denied', $state['ad_user_data']);
         static::assertSame('denied', $state['ad_personalization']);
-        // personalisierung folgt den werbebezogenen signalen -> ohne remarketing "denied"
         static::assertSame('denied', $state['personalization_storage']);
         static::assertSame('granted', $state['analytics_storage']);
     }
 
-    public function testCookieMappingCoversAllPurposesWhenRemarketingEnabled(): void
+    public function testCookieMappingCoversAllPurposesWhenRemarketingIsOn(): void
     {
-        $service = new ConsentService($this->configService(consentSource: 'shopware', remarketing: true));
+        $mapping = $this->service(['remarketing' => true])->getCookieConsentMapping('sc');
 
-        $mapping = $service->getCookieConsentMapping('sc');
-
-        // ohne enhanced conversions bleiben zwei einzeln steuerbare zwecke
         static::assertCount(2, $mapping);
         static::assertSame(['analytics_storage'], $mapping[ConsentService::COOKIE_ANALYTICS]);
-        static::assertContains('ad_storage', $mapping[ConsentService::COOKIE_MARKETING]);
+        static::assertEqualsCanonicalizing(
+            ['ad_storage', 'ad_user_data', 'ad_personalization', 'personalization_storage'],
+            $mapping[ConsentService::COOKIE_MARKETING],
+        );
+    }
+
+    public function testCookieMappingOmitsMarketingWithoutRemarketingAndEnhancedConversions(): void
+    {
+        $mapping = $this->service(['remarketing' => false, 'enhancedConversions' => 'off'])->getCookieConsentMapping('sc');
+
+        static::assertSame([ConsentService::COOKIE_ANALYTICS => ['analytics_storage']], $mapping);
+    }
+
+    public function testEnhancedConversionsWithoutRemarketingMapMarketingToAdUserDataOnly(): void
+    {
+        $mapping = $this->service(['remarketing' => false, 'enhancedConversions' => 'email'])->getCookieConsentMapping('sc');
+
+        static::assertSame(['ad_user_data'], $mapping[ConsentService::COOKIE_MARKETING]);
+        static::assertCount(2, $mapping);
+    }
+
+    public function testEnhancedConversionsWithRemarketingKeepAllAdKeysOnTheMarketingCookie(): void
+    {
+        $mapping = $this->service(['remarketing' => true, 'enhancedConversions' => 'full'])->getCookieConsentMapping('sc');
+
+        static::assertCount(2, $mapping);
         static::assertContains('ad_personalization', $mapping[ConsentService::COOKIE_MARKETING]);
-        // personalisierung wird zusammen mit der marketing-gruppe angehoben
-        static::assertContains('personalization_storage', $mapping[ConsentService::COOKIE_MARKETING]);
     }
 
-    public function testMarketingCookieRaisesAdUserData(): void
+    #[DataProvider('cookieProvider')]
+    public function testGrantRequiresTheConsentCookieValueOne(?string $cookieValue, bool $expected): void
     {
-        // consent mode v2 verlangt ad_user_data bereits fuer die normale ads-conversion-messung.
-        // haengt das signal an einem separaten haken, verliert man conversions, obwohl der
-        // besucher der marketing-nutzung zugestimmt hat.
-        $service = new ConsentService($this->configService(consentSource: 'shopware', remarketing: true));
+        $service = $this->service(['consentSource' => 'shopware']);
+        $request = $this->request($cookieValue === null ? [] : [
+            ConsentService::COOKIE_ANALYTICS => $cookieValue,
+            ConsentService::COOKIE_MARKETING => $cookieValue,
+        ]);
 
-        $mapping = $service->getCookieConsentMapping('sc');
-
-        static::assertContains('ad_user_data', $mapping[ConsentService::COOKIE_MARKETING]);
+        static::assertSame($expected, $service->isAnalyticsGranted($request, 'sc'));
+        static::assertSame($expected, $service->isMarketingGranted($request, 'sc'));
     }
 
-    public function testEnhancedConversionsKeepTheirOwnOptIn(): void
+    /**
+     * @return array<string, array{0: ?string, 1: bool}>
+     */
+    public static function cookieProvider(): array
     {
-        $service = new ConsentService(
-            $this->configService(consentSource: 'shopware', remarketing: true, enhancedConversions: 'full'),
-        );
-
-        $mapping = $service->getCookieConsentMapping('sc');
-
-        static::assertCount(3, $mapping);
-        static::assertSame(['ad_user_data'], $mapping[ConsentService::COOKIE_ENHANCED]);
+        return [
+            'cookie one' => ['1', true],
+            'cookie zero' => ['0', false],
+            'cookie arbitrary' => ['yes', false],
+            'no cookie' => [null, false],
+        ];
     }
 
-    public function testCookieMappingOmitsAdPurposesWhenRemarketingDisabled(): void
+    public function testAnalyticsAndMarketingAreEvaluatedIndependently(): void
     {
-        $service = new ConsentService($this->configService(consentSource: 'shopware', remarketing: false));
+        $service = $this->service(['consentSource' => 'shopware']);
+        $request = $this->request([ConsentService::COOKIE_ANALYTICS => '1']);
 
-        $mapping = $service->getCookieConsentMapping('sc');
-
-        // ohne remarketing (und ohne enhanced conversions) bleibt nur der analytics-zweck abgebildet
-        static::assertCount(1, $mapping);
-        static::assertSame(['analytics_storage'], $mapping[ConsentService::COOKIE_ANALYTICS]);
-        static::assertArrayNotHasKey(ConsentService::COOKIE_MARKETING, $mapping);
-        static::assertArrayNotHasKey(ConsentService::COOKIE_ENHANCED, $mapping);
+        static::assertTrue($service->isAnalyticsGranted($request, 'sc'));
+        static::assertFalse($service->isMarketingGranted($request, 'sc'));
     }
 
-    public function testCookieMappingAddsAdUserDataForEnhancedConversionsWithoutRemarketing(): void
+    public function testEverythingIsGrantedWhenConsentIsNotManaged(): void
     {
-        // enhanced conversions braucht ad_user_data -> der enhanced-cookie wird auch ohne remarketing abgebildet
-        $service = new ConsentService(
-            $this->configService(consentSource: 'shopware', remarketing: false, enhancedConversions: 'email'),
-        );
+        $service = $this->service(['consentSource' => 'none']);
 
-        $mapping = $service->getCookieConsentMapping('sc');
-
-        static::assertCount(2, $mapping);
-        static::assertSame(['analytics_storage'], $mapping[ConsentService::COOKIE_ANALYTICS]);
-        static::assertSame(['ad_user_data'], $mapping[ConsentService::COOKIE_ENHANCED]);
-        static::assertArrayNotHasKey(ConsentService::COOKIE_MARKETING, $mapping);
+        static::assertTrue($service->isAnalyticsGranted($this->request([]), 'sc'));
+        static::assertTrue($service->isMarketingGranted($this->request([]), 'sc'));
     }
 
-    private function configService(string $consentSource, bool $remarketing, string $enhancedConversions = 'off', int $consentWaitForUpdate = 500): ConfigService
+    /**
+     * @param array<string, mixed> $config
+     */
+    private function service(array $config): ConsentService
     {
-        $configService = $this->createMock(ConfigService::class);
-        $configService->method('getConfig')->willReturn(new PluginConfig(
-            active: true,
-            containerId: 'GTM-ABC123',
-            debug: false,
-            dataLayerEnabled: true,
-            enhancedEcommerce: true,
-            checkoutTracking: true,
-            remarketing: $remarketing,
-            userIdTracking: false,
-            customerTracking: true,
-            trackContactForm: false,
-            trackNewsletter: true,
-            trackCustomForms: false,
-            consentSource: $consentSource,
-            enhancedConversions: $enhancedConversions,
-            consentWaitForUpdate: $consentWaitForUpdate,
-        ));
+        return new ConsentService($this->configService($config));
+    }
 
-        return $configService;
+    /**
+     * @param array<string, string> $cookies
+     */
+    private function request(array $cookies): Request
+    {
+        return new Request([], [], [], $cookies);
     }
 }

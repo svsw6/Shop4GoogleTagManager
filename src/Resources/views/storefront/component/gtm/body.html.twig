@@ -1,12 +1,16 @@
-
-{% if s4gtmConfig is defined and s4gtmConfig.operational and s4gtmContainerLoaded|default(false) %}
+{% if s4gtmConfig is defined and s4gtmConfig.operational %}
     {% if s4gtmConfig.tagInBody %}
-        {% sw_include '@Storefront/storefront/component/gtm/container-script.html.twig' %}
+        {% set s4gtmNonce = s4gtmCspNonce|default('') %}
+        <script{% if s4gtmNonce %} nonce="{{ s4gtmNonce }}"{% endif %}>
+            if (window.s4gtm && window.s4gtm.autoStart) { window.s4gtm.loadContainer(); }
+        </script>
     {% endif %}
 
-    <noscript>
-        <iframe src="{{ s4gtmConfig.gtmOrigin }}/ns.html?id={{ s4gtmConfig.containerId|e('html_attr') }}"
-                height="0" width="0" style="display:none;visibility:hidden"
-                title="Google Tag Manager"></iframe>
-    </noscript>
+    {% if s4gtmConfig.autoLoadsContainer %}
+        <noscript>
+            <iframe src="{{ s4gtmConfig.gtmOrigin }}/ns.html?id={{ s4gtmConfig.containerId|e('html_attr') }}"
+                    height="0" width="0" style="display:none;visibility:hidden"
+                    title="Google Tag Manager"></iframe>
+        </noscript>
+    {% endif %}
 {% endif %}

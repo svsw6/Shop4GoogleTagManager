@@ -2,11 +2,16 @@
 
 namespace Shop4GoogleTagManager\Service;
 
+use Symfony\Component\HttpFoundation\Request;
+
 class ConsentService
 {
     public const COOKIE_ANALYTICS = 's4gtm-analytics';
     public const COOKIE_MARKETING = 's4gtm-marketing';
-    public const COOKIE_ENHANCED = 's4gtm-enhanced-conversions';
+    public const GRANTED_VALUE = '1';
+
+    private const REMARKETING_KEYS = ['ad_storage', 'ad_user_data', 'ad_personalization', 'personalization_storage'];
+    private const ENHANCED_CONVERSION_KEYS = ['ad_user_data'];
 
     public function __construct(
         private readonly ConfigService $configService,
@@ -14,20 +19,15 @@ class ConsentService
     }
 
     /**
-     * @param list<string> $grantedKeys
-     *
      * @return array<string, string|int>
      */
-    public function getDefaultConsentState(
-        ?string $salesChannelId = null,
-        ?int $waitForUpdate = null,
-        array $grantedKeys = [],
-    ): array {
+    public function getDefaultConsentState(?string $salesChannelId = null): array
+    {
         $config = $this->configService->getConfig($salesChannelId);
         $base = $config->isConsentManaged() ? 'denied' : 'granted';
         $adBase = $config->remarketing ? $base : 'denied';
 
-        $state = [
+        return [
             'ad_storage' => $adBase,
             'ad_user_data' => $adBase,
             'ad_personalization' => $adBase,
@@ -35,17 +35,8 @@ class ConsentService
             'personalization_storage' => $adBase,
             'functionality_storage' => 'granted',
             'security_storage' => 'granted',
+            'wait_for_update' => $config->consentWaitForUpdate,
         ];
-
-        foreach ($grantedKeys as $key) {
-            if (isset($state[$key])) {
-                $state[$key] = 'granted';
-            }
-        }
-
-        $state['wait_for_update'] = $waitForUpdate ?? $config->consentWaitForUpdate;
-
-        return $state;
     }
 
     /**
@@ -55,51 +46,33 @@ class ConsentService
     {
         $config = $this->configService->getConfig($salesChannelId);
 
-        $mapping = [
-            self::COOKIE_ANALYTICS => ['analytics_storage'],
-        ];
+        $mapping = [self::COOKIE_ANALYTICS => ['analytics_storage']];
 
-        if ($config->remarketing) {
-            $mapping[self::COOKIE_MARKETING] = [
-                'ad_storage',
-                'ad_user_data',
-                'ad_personalization',
-                'personalization_storage',
-            ];
-        }
-
-        if ($config->enhancedConversionsEnabled()) {
-            $mapping[self::COOKIE_ENHANCED] = ['ad_user_data'];
+        if ($config->usesMarketingConsent()) {
+            $mapping[self::COOKIE_MARKETING] = $config->remarketing
+                ? self::REMARKETING_KEYS
+                : self::ENHANCED_CONVERSION_KEYS;
         }
 
         return $mapping;
     }
 
-    public function getEnhancedConversionsCookie(?string $salesChannelId = null): ?string
+    public function isAnalyticsGranted(Request $request, ?string $salesChannelId = null): bool
     {
-        return $this->configService->getConfig($salesChannelId)->enhancedConversionsEnabled()
-            ? self::COOKIE_ENHANCED
-            : null;
+        return $this->isGranted($request, self::COOKIE_ANALYTICS, $salesChannelId);
     }
 
-    /**
-     * @param array<string, mixed> $cookies
-     *
-     * @return list<string>
-     */
-    public function resolveGrantedConsentKeys(array $cookies, ?string $salesChannelId = null): array
+    public function isMarketingGranted(Request $request, ?string $salesChannelId = null): bool
     {
-        $granted = [];
+        return $this->isGranted($request, self::COOKIE_MARKETING, $salesChannelId);
+    }
 
-        foreach ($this->getCookieConsentMapping($salesChannelId) as $cookieName => $consentKeys) {
-            if (($cookies[$cookieName] ?? null) !== '1') {
-                continue;
-            }
-            foreach ($consentKeys as $consentKey) {
-                $granted[$consentKey] = true;
-            }
+    private function isGranted(Request $request, string $cookie, ?string $salesChannelId): bool
+    {
+        if (!$this->configService->getConfig($salesChannelId)->isConsentManaged()) {
+            return true;
         }
 
-        return array_keys($granted);
+        return $request->cookies->get($cookie) === self::GRANTED_VALUE;
     }
 }

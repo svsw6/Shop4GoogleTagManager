@@ -1,4 +1,18 @@
 .s4gtm-settings {
+  &__fields {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 20px;
+  }
+
+  &__field--wide {
+    grid-column: 1 / -1;
+  }
+
+  &__banner {
+    margin-top: 16px;
+  }
+
   &__modal-footer {
     display: flex;
     justify-content: flex-end;

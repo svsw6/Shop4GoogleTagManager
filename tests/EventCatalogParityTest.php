@@ -5,11 +5,6 @@ namespace Shop4GoogleTagManager\Tests;
 use PHPUnit\Framework\TestCase;
 use Shop4GoogleTagManager\Service\GtmEventCatalog;
 
-/**
- * Der Event-Katalog existiert sowohl im Backend (GtmEventCatalog) als auch in der Admin
- * (constant/event-catalog.js). Statt einen Laufzeit-Endpoint zu bauen, sichert dieser Test
- * die Paritaet beider Quellen ab – laeuft eine Seite auseinander, schlaegt der Test fehl.
- */
 class EventCatalogParityTest extends TestCase
 {
     private const JS_CATALOG = '/src/Resources/app/administration/src/module/s4gtm-settings/constant/event-catalog.js';
@@ -46,7 +41,6 @@ class EventCatalogParityTest extends TestCase
 
         static::assertSame(1, preg_match('/' . $blockPattern . '/s', $js, $block));
 
-        // einfache string-werte sind einfach-gequotet; objekt-keys (product, listing ...) nicht
         preg_match_all("/'([a-z_0-9]+)'/", $block[1], $matches);
 
         return $matches[1];
@@ -54,7 +48,6 @@ class EventCatalogParityTest extends TestCase
 
     /**
      * @param string[] $values
-     *
      * @return string[]
      */
     private function sorted(array $values): array

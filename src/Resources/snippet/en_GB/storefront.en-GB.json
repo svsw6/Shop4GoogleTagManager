@@ -7,11 +7,11 @@
       },
       "marketing": {
         "name": "Google Ads",
-        "description": "Enables advertising and remarketing as well as measuring ad performance – also on other websites. Data is transmitted to Google."
+        "description": "Enables advertising and remarketing as well as measuring ad performance, also on other websites. Data is transmitted to Google."
       },
-      "enhanced": {
-        "name": "Enhanced conversion tracking",
-        "description": "Sends Google encrypted (hashed) data to attribute purchases to ad campaigns more accurately. Data is transmitted to Google."
+      "marketingEnhanced": {
+        "name": "Google Ads",
+        "description": "Enables advertising and measuring ad performance, also on other websites. To match purchases to an ad, Google also receives encrypted (hashed) contact details such as the email address."
       }
     }
   }

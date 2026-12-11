@@ -1,3 +1,50 @@
+# 1.2.0 (11.12.2026)
+
+Now requires Shopware 6.7.3 or higher.
+
+## Please check after the update
+
+- The setting "Eager load in checkout" no longer exists. If a visitor has already agreed, the container now starts immediately in the page head on every page.
+- The cookie banner entry "Enhanced conversion tracking" is gone. The hashed customer data for Enhanced Conversions now depends on the consent to "Google Ads". The text of this entry then points to the contact data. Please adjust your privacy policy if it names the old entry.
+- With the Shopware cookie banner, the plugin always sends the consent signals to Google. The switch for this only appears with an external consent manager.
+- `begin_checkout`, `add_shipping_info` and `add_payment_info` are counted less often than before, because they no longer fire every time the order overview is reloaded. The numbers in Google Analytics therefore drop to the correct value.
+
+## New
+
+- Consent now lasts 180 days instead of 30. You can set the duration under "Consent validity (days)".
+- If a visitor withdraws consent, the plugin deletes the cookies of Google Analytics and Google Ads.
+- Server-side measurement (new card in the settings): if a buyer does not return to the order completion page after paying, the shop reports the purchase to Google Analytics itself after 30 minutes. Refunds and cancellations can be reported as `refund`. This needs the measurement ID and API secret from Google Analytics.
+- Search results and product sliders (including cross-selling) now report `view_item_list`.
+- `add_to_cart` is now also counted when a product is added to the cart via the product number field, or when several products are added at once.
+- Quantity changes in the offcanvas cart are counted as `add_to_cart` or `remove_from_cart`.
+- The login page in the checkout counts as `begin_checkout`.
+- Enhanced Conversions now also work for guest orders.
+- Besides products, other cart items with a price now also count as items, for example bundles.
+
+## Fixed
+
+- Visitors who had already agreed were captured late on every page, because the container waited for the shop JavaScript. Short visits were lost as a result.
+- `begin_checkout`, `add_shipping_info` and `add_payment_info` all fired together every time the order overview was opened. `begin_checkout` now fires once per checkout, the other two when the order is submitted, with the chosen shipping and payment method.
+- Items in the cart, checkout and purchase had no category, and items in the offcanvas cart had neither brand nor variant.
+- With a theme that builds the product box itself, category and variant were missing on clicks and on the cart button in listings. The product data now sits in a place that such themes take over.
+- Clicks on a product card and the wishlist on pages with cross-selling were sometimes assigned to the wrong product or not at all.
+- A guest order triggered `sign_up`, `login` and, after the purchase, `logout`. Guests no longer count as a login.
+- `newsletter_signup` always reported "double-opt-in", even if the shop works without a confirmation email.
+- The notice cookie `s4gtm-pending` and the remembered product list were stored even without consent. Both now only happen with consent to statistics.
+- Calls to the shop API could create a session although they do not need one.
+- With late consent, events could end up before the customer data in the `dataLayer`.
+- The position of a product in the list was wrong on the last page of a category.
+- The plugin uses the new Shopware interface for cookie entries. The old one is removed with Shopware 6.8.
+
+## Note on revenue
+
+- `value` is the goods total without shipping, less discounts, as the customer sees it in the cart. With gross prices it includes VAT. Nothing has changed here, but it is now stated in the README.
+
+# 1.1.1
+
+- The plugin no longer ships a source map file
+- Tested with Shopware 6.7.17
+
 # 1.1.0
 
 ## Fixed tracking failures

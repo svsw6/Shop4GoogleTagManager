@@ -10,40 +10,34 @@ class ItemFactory
 {
     use RoundsMonetaryValues;
 
-    public const MAX_CATEGORY_LEVELS = 5;
+    public const MAX_CATEGORY_LEVELS = CategoryPath::MAX_LEVELS;
 
+    /**
+     * @return array<string, mixed>
+     */
     public function fromProduct(
         SalesChannelProductEntity $product,
         int $quantity = 1,
         ?int $index = null,
         ?string $rootCategoryId = null,
     ): array {
-        $unitPrice = $product->getCalculatedPrice()->getUnitPrice();
-        $item = [
-            'item_id' => $product->getProductNumber(),
-            'item_name' => $product->getTranslation('name') ?? $product->getName(),
-            'price' => $this->round($unitPrice),
-            'quantity' => $quantity,
-        ];
+        $price = $product->getCalculatedPrice();
+        $manufacturer = $product->getManufacturer();
+        $category = $product->getSeoCategory() ?? $product->getCategories()?->first();
 
-        $brand = $product->getManufacturer()?->getTranslation('name')
-            ?? $product->getManufacturer()?->getName();
-        if ($brand !== null) {
-            $item['item_brand'] = $brand;
-        }
+        $item = $this->build(
+            $product->getProductNumber(),
+            $product->getTranslation('name') ?? $product->getName(),
+            $price->getUnitPrice(),
+            $quantity,
+            $manufacturer?->getTranslation('name') ?? $manufacturer?->getName(),
+            CategoryPath::fromCategory($category, $rootCategoryId),
+            $product->getVariation(),
+        );
 
-        foreach ($this->resolveCategoryPath($product, $rootCategoryId) as $level => $name) {
-            $item[$level === 0 ? 'item_category' : 'item_category' . ($level + 1)] = $name;
-        }
-
-        $variant = $this->resolveVariant($product);
-        if ($variant !== null) {
-            $item['item_variant'] = $variant;
-        }
-
-        $listPrice = $product->getCalculatedPrice()->getListPrice()?->getPrice();
-        if ($listPrice !== null && $listPrice > $unitPrice) {
-            $item['discount'] = $this->round($listPrice - $unitPrice);
+        $listPrice = $price->getListPrice()?->getPrice();
+        if ($listPrice !== null && $listPrice > $price->getUnitPrice()) {
+            $item['discount'] = $this->round($listPrice - $price->getUnitPrice());
         }
 
         if ($index !== null) {
@@ -53,104 +47,105 @@ class ItemFactory
         return $item;
     }
 
-    public function fromLineItem(LineItem $lineItem, ?string $brand = null): array
+    /**
+     * @param list<string> $categoryPath
+     *
+     * @return array<string, mixed>
+     */
+    public function fromLineItem(LineItem $lineItem, ?string $brand = null, array $categoryPath = []): array
     {
         $payload = $lineItem->getPayload();
 
-        $item = [
-            'item_id' => $payload['productNumber'] ?? $lineItem->getReferencedId() ?? $lineItem->getId(),
-            'item_name' => $lineItem->getLabel(),
-            'price' => $this->round($lineItem->getPrice()?->getUnitPrice() ?? 0.0),
-            'quantity' => $lineItem->getQuantity(),
-        ];
-
-        $brand ??= isset($payload['manufacturerName']) ? (string) $payload['manufacturerName'] : null;
-        if ($brand !== null && $brand !== '') {
-            $item['item_brand'] = $brand;
-        }
-
-        if (isset($payload['options']) && is_array($payload['options'])) {
-            $variant = $this->formatVariation($payload['options']);
-            if ($variant !== null) {
-                $item['item_variant'] = $variant;
-            }
-        }
-
-        return $item;
+        return $this->build(
+            $payload['productNumber'] ?? $lineItem->getReferencedId() ?? $lineItem->getId(),
+            $lineItem->getLabel(),
+            $lineItem->getPrice()?->getUnitPrice() ?? 0.0,
+            $lineItem->getQuantity(),
+            $brand ?? $this->payloadBrand($payload),
+            $categoryPath,
+            $this->payloadOptions($payload),
+        );
     }
 
-    public function fromOrderLineItem(OrderLineItemEntity $lineItem, ?string $brand = null): array
+    /**
+     * @param list<string> $categoryPath
+     *
+     * @return array<string, mixed>
+     */
+    public function fromOrderLineItem(OrderLineItemEntity $lineItem, ?string $brand = null, array $categoryPath = []): array
     {
         $payload = $lineItem->getPayload() ?? [];
 
+        return $this->build(
+            $payload['productNumber'] ?? $lineItem->getProductId() ?? $lineItem->getId(),
+            $lineItem->getLabel(),
+            $lineItem->getUnitPrice(),
+            $lineItem->getQuantity(),
+            $brand ?? $this->payloadBrand($payload),
+            $categoryPath,
+            $this->payloadOptions($payload),
+        );
+    }
+
+    /**
+     * @param list<string> $categoryPath
+     * @param array<array-key, mixed> $variation
+     *
+     * @return array<string, mixed>
+     */
+    private function build(
+        string $id,
+        ?string $name,
+        float $unitPrice,
+        int $quantity,
+        ?string $brand,
+        array $categoryPath,
+        array $variation,
+    ): array {
         $item = [
-            'item_id' => $payload['productNumber'] ?? $lineItem->getProductId() ?? $lineItem->getId(),
-            'item_name' => $lineItem->getLabel(),
-            'price' => $this->round($lineItem->getUnitPrice()),
-            'quantity' => $lineItem->getQuantity(),
+            'item_id' => $id,
+            'item_name' => $name,
+            'price' => $this->round($unitPrice),
+            'quantity' => $quantity,
         ];
 
-        $brand ??= isset($payload['manufacturerName']) ? (string) $payload['manufacturerName'] : null;
         if ($brand !== null && $brand !== '') {
             $item['item_brand'] = $brand;
         }
 
-        if (isset($payload['options']) && is_array($payload['options'])) {
-            $variant = $this->formatVariation($payload['options']);
-            if ($variant !== null) {
-                $item['item_variant'] = $variant;
-            }
+        $item += CategoryPath::toItemFields($categoryPath);
+
+        $variant = $this->formatVariation($variation);
+        if ($variant !== null) {
+            $item['item_variant'] = $variant;
         }
 
         return $item;
     }
 
     /**
-     * @return list<string>
+     * @param array<string, mixed> $payload
      */
-    private function resolveCategoryPath(SalesChannelProductEntity $product, ?string $rootCategoryId): array
+    private function payloadBrand(array $payload): ?string
     {
-        $category = $product->getSeoCategory() ?? $product->getCategories()?->first();
-        if ($category === null) {
-            return [];
-        }
-
-        $breadcrumb = $category->getPlainBreadcrumb();
-        if ($breadcrumb === []) {
-            $name = $category->getTranslation('name') ?? $category->getName();
-
-            return is_string($name) && $name !== '' ? [$name] : [];
-        }
-
-        if ($rootCategoryId !== null && \array_key_exists($rootCategoryId, $breadcrumb)) {
-            $breadcrumb = \array_slice($breadcrumb, array_search($rootCategoryId, array_keys($breadcrumb), true) + 1, null, true);
-        }
-
-        $path = [];
-        foreach ($breadcrumb as $name) {
-            if (!is_string($name) || $name === '') {
-                continue;
-            }
-            $path[] = $name;
-            if (\count($path) === self::MAX_CATEGORY_LEVELS) {
-                break;
-            }
-        }
-
-        return $path;
+        return isset($payload['manufacturerName']) ? (string) $payload['manufacturerName'] : null;
     }
 
-    private function resolveVariant(SalesChannelProductEntity $product): ?string
+    /**
+     * @param array<string, mixed> $payload
+     *
+     * @return array<array-key, mixed>
+     */
+    private function payloadOptions(array $payload): array
     {
-        return $this->formatVariation($product->getVariation());
+        return \is_array($payload['options'] ?? null) ? $payload['options'] : [];
     }
 
+    /**
+     * @param array<array-key, mixed> $variation
+     */
     private function formatVariation(array $variation): ?string
     {
-        if ($variation === []) {
-            return null;
-        }
-
         $parts = [];
         foreach ($variation as $option) {
             if (isset($option['group'], $option['option'])) {

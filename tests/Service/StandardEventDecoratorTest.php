@@ -26,7 +26,6 @@ class StandardEventDecoratorTest extends TestCase
         $result = $decorator->apply(new DataLayerEvent('view_item', ['ecommerce' => ['value' => 10]]), 'sc');
 
         static::assertSame('view_product', $result->event);
-        // die automatisch ermittelten daten bleiben erhalten
         static::assertSame(['ecommerce' => ['value' => 10]], $result->data);
     }
 
@@ -42,7 +41,6 @@ class StandardEventDecoratorTest extends TestCase
         static::assertSame('purchase', $result->event);
         static::assertSame('Onlineshop', $result->data['affiliation']);
         static::assertSame('SOMMER10', $result->data['coupon']);
-        // der ecommerce-knoten der standard-daten bleibt bestehen
         static::assertSame(['value' => 99], $result->data['ecommerce']);
     }
 

@@ -3,11 +3,11 @@
   "entryPoints": {
     "shop4-google-tag-manager": {
       "css": [
-        "/bundles/shop4googletagmanager/administration/assets/shop4-google-tag-manager-CT4QnuOC.css"
+        "/bundles/shop4googletagmanager/administration/assets/shop4-google-tag-manager-CdnjNXSe.css"
       ],
       "dynamic": [],
       "js": [
-        "/bundles/shop4googletagmanager/administration/assets/shop4-google-tag-manager-C2nNOdnj.js"
+        "/bundles/shop4googletagmanager/administration/assets/shop4-google-tag-manager-CtO1TsBq.js"
       ],
       "legacy": false,
       "preload": []

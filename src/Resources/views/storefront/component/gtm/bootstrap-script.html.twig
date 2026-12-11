@@ -1,0 +1,59 @@
+{% set s4gtmNonce = s4gtmCspNonce|default('') %}
+{% set s4gtmBootstrap = {
+    containerId: s4gtmConfig.containerId,
+    origin: s4gtmConfig.gtmOrigin,
+    nonce: s4gtmNonce,
+    inBody: s4gtmConfig.tagInBody,
+    autoLoad: s4gtmConfig.autoLoadsContainer,
+    signals: s4gtmConfig.sendsConsentSignals,
+    consentDefault: s4gtmConsentDefault,
+    mapping: s4gtmConsentMapping,
+    baseDataLayer: s4gtmBaseDataLayer
+} %}
+<script{% if s4gtmNonce %} nonce="{{ s4gtmNonce }}"{% endif %} data-s4gtm-bootstrap>
+    (function (w, d, c) {
+        w.dataLayer = w.dataLayer || [];
+        function gtag() { w.dataLayer.push(arguments); }
+
+        var s = w.s4gtm = w.s4gtm || {};
+        var state = {};
+        var granted = false;
+
+        s.containerLoaded = false;
+        s.loadContainer = function () {
+            if (s.containerLoaded) { return; }
+            s.containerLoaded = true;
+            w.dataLayer.push({ 'gtm.start': new Date().getTime(), event: 'gtm.js' });
+
+            var script = d.createElement('script');
+            var first = c.inBody ? null : d.getElementsByTagName('script')[0];
+            script.async = true;
+            script.src = c.origin + '/gtm.js?id=' + c.containerId;
+            if (c.nonce) { script.setAttribute('nonce', c.nonce); }
+
+            if (first && first.parentNode) {
+                first.parentNode.insertBefore(script, first);
+            } else {
+                (d.body || d.head || d.documentElement).appendChild(script);
+            }
+        };
+
+        d.cookie.split('; ').forEach(function (entry) {
+            var parts = entry.split('=');
+            var keys = parts[1] === '1' ? c.mapping[parts[0]] : null;
+            if (!keys) { return; }
+            granted = true;
+            keys.forEach(function (key) { state[key] = 'granted'; });
+        });
+
+        if (c.signals) {
+            gtag('consent', 'default', c.consentDefault);
+            if (granted) { gtag('consent', 'update', state); }
+        }
+        w.dataLayer.push(c.baseDataLayer);
+
+        s.consentState = state;
+        s.autoStart = c.autoLoad || granted;
+        if (s.autoStart && !c.inBody) { s.loadContainer(); }
+    })(window, document, {{ s4gtmBootstrap|json_encode(constant('JSON_HEX_TAG') b-or constant('JSON_HEX_AMP'))|raw }});
+</script>

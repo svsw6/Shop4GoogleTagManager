@@ -35,7 +35,6 @@ class ProductDataBuilderTest extends TestCase
             ->buildViewItemList($products, $this->context(), 'cat-1', 'Kategorie', 24)
             ->jsonSerialize()['ecommerce'];
 
-        // index spiegelt die absolute position in der liste (seite 2 ab offset 24)
         static::assertSame(24, $eco['items'][0]['index']);
         static::assertSame(25, $eco['items'][1]['index']);
         static::assertSame('cat-1', $eco['items'][0]['item_list_id']);
@@ -51,27 +50,30 @@ class ProductDataBuilderTest extends TestCase
         static::assertSame('Bekleidung', $eco['items'][0]['item_category']);
     }
 
-    public function testSearchCarriesTermAndItems(): void
+    public function testSearchCarriesOnlyTheTerm(): void
     {
-        $eco = (new ProductDataBuilder(new ItemFactory()))
-            ->buildSearch('schuhe', [$this->product('SW-1', 10.0)], $this->context())
-            ->jsonSerialize();
+        $serialized = (new ProductDataBuilder(new ItemFactory()))->buildSearch('schuhe')->jsonSerialize();
 
-        static::assertSame('search', $eco['event']);
-        static::assertSame('schuhe', $eco['search_term']);
-        static::assertCount(1, $eco['ecommerce']['items']);
+        static::assertSame(['event' => 'search', 'search_term' => 'schuhe'], $serialized);
     }
 
     public function testSearchOmitsTermWhenAnonymized(): void
     {
-        $eco = (new ProductDataBuilder(new ItemFactory()))
-            ->buildSearch('max mustermann', [$this->product('SW-1', 10.0)], $this->context(), 0, false)
+        $serialized = (new ProductDataBuilder(new ItemFactory()))->buildSearch('max mustermann', false)->jsonSerialize();
+
+        static::assertSame(['event' => 'search'], $serialized);
+    }
+
+    public function testSearchResultsAreAViewItemListWithTheSearchListId(): void
+    {
+        $serialized = (new ProductDataBuilder(new ItemFactory()))
+            ->buildSearchResults([$this->product('SW-1', 10.0)], $this->context(), 24)
             ->jsonSerialize();
 
-        static::assertSame('search', $eco['event']);
-        // datenminimierung: search_term darf nicht uebertragen werden
-        static::assertArrayNotHasKey('search_term', $eco);
-        static::assertCount(1, $eco['ecommerce']['items']);
+        static::assertSame('view_item_list', $serialized['event']);
+        static::assertSame(ProductDataBuilder::SEARCH_LIST_ID, $serialized['ecommerce']['item_list_id']);
+        static::assertSame(ProductDataBuilder::SEARCH_LIST_ID, $serialized['ecommerce']['items'][0]['item_list_id']);
+        static::assertSame(24, $serialized['ecommerce']['items'][0]['index']);
     }
 
     private function product(string $number, float $unitPrice): SalesChannelProductEntity

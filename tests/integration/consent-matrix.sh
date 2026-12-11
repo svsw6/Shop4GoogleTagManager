@@ -1,24 +1,10 @@
 #!/usr/bin/env bash
-#
-# Prueft das Consent-Verhalten gegen einen LAUFENDEN Shop.
-#
-# Die Unit- und jsdom-Tests decken Logik und Browser-Verhalten ab; was sie nicht zeigen,
-# ist die tatsaechlich ausgelieferte Seite. Genau da sitzen die teuren Fehler: ein
-# "granted" im HTTP-Cache oder ein Container, der vor der Einwilligung laedt.
-#
-# Aufruf (aus dem Plugin-Verzeichnis):
-#   tests/integration/consent-matrix.sh http://localhost:8006
-#
-# Laeuft der Shop hinter einem abweichenden Host-Header (z.B. im Container):
-#   BASE=http://localhost HOST=localhost:8006 tests/integration/consent-matrix.sh
-#
-# Voraussetzung: das Plugin ist aktiv, eine gueltige Container-ID ist hinterlegt und
-# die Consent-Quelle steht auf "Shopware-Cookie-Banner" (Standardkonfiguration).
 
 set -u
 
 BASE="${BASE:-${1:-http://localhost:8006}}"
 HOST="${HOST:-}"
+CONSENT_COOKIES='s4gtm-analytics=1; s4gtm-marketing=1'
 FAILED=0
 
 curl_page() {
@@ -59,49 +45,54 @@ check_contains() {
     fi
 }
 
+check_lacks() {
+    if printf '%s' "$3" | grep -q "$2"; then
+        fail "$1" "ohne ${2}" '(gefunden)'
+    else
+        pass "$1"
+    fi
+}
+
 consent_default() {
     grep -o '"analytics_storage":"[a-z]*"' | head -1 | sed 's/.*:"//;s/"//'
+}
+
+bootstrap_script() {
+    tr '\n' ' ' | grep -o '<script[^>]*data-s4gtm-bootstrap>.*</script>' | sed 's#</script>.*##'
 }
 
 echo "Shop: ${BASE}${HOST:+ (Host: ${HOST})}"
 echo
 
-# --- 1) ohne einwilligung darf nichts laden ---------------------------------
 home_anonymous="$(curl_page '/')"
-check 'Startseite ohne Einwilligung: consent default denied' \
-    'denied' "$(printf '%s' "$home_anonymous" | consent_default)"
-
-if printf '%s' "$home_anonymous" | grep -q 'gtm\.js'; then
-    fail 'Startseite ohne Einwilligung: kein gtm.js im HTML'
-else
-    pass 'Startseite ohne Einwilligung: kein gtm.js im HTML'
-fi
-
-# --- 2) cachebare seite darf die einwilligung NICHT uebernehmen -------------
-# sonst landet ein "granted" im HTTP-Cache und wird an ablehnende besucher ausgeliefert
-home_consented="$(curl_page '/' -b 's4gtm-analytics=1; s4gtm-marketing=1')"
-check 'Startseite MIT Consent-Cookie: consent default bleibt denied (Cache-Schutz)' \
-    'denied' "$(printf '%s' "$home_consented" | consent_default)"
-
-# --- 3) checkout ist no-store: dort darf der server die einwilligung kennen --
-cart_consented="$(curl_page '/checkout/cart' -b 's4gtm-analytics=1')"
-check 'Warenkorb MIT Consent-Cookie: consent default granted (no-store-Route)' \
-    'granted' "$(printf '%s' "$cart_consented" | consent_default)"
-
+home_consented="$(curl_page '/' -b "$CONSENT_COOKIES")"
 cart_anonymous="$(curl_page '/checkout/cart')"
-check 'Warenkorb ohne Consent-Cookie: consent default denied' \
-    'denied' "$(printf '%s' "$cart_anonymous" | consent_default)"
+cart_consented="$(curl_page '/checkout/cart' -b "$CONSENT_COOKIES")"
 
-# --- 4) die eigenen endpunkte duerfen nie in einen cache ---------------------
+check 'Startseite: consent default denied' 'denied' "$(printf '%s' "$home_anonymous" | consent_default)"
+check_lacks 'Startseite: kein fest eingebautes gtm.js' 'src="[^"]*gtm\.js' "$home_anonymous"
+check_lacks 'Startseite: kein noscript-Iframe' 'ns\.html' "$home_anonymous"
+
+check 'Startseite mit Consent-Cookie: HTML kennt die Einwilligung nicht (Cache-Schutz)' \
+    "$(printf '%s' "$home_anonymous" | bootstrap_script)" "$(printf '%s' "$home_consented" | bootstrap_script)"
+check 'Warenkorb mit Consent-Cookie: HTML kennt die Einwilligung nicht' \
+    "$(printf '%s' "$cart_anonymous" | bootstrap_script)" "$(printf '%s' "$cart_consented" | bootstrap_script)"
+check_lacks 'Warenkorb mit Consent-Cookie: kein "granted" im HTML' '"granted"' \
+    "$(printf '%s' "$cart_consented" | bootstrap_script | sed 's/"\(functionality\|security\)_storage":"granted"//g')"
+
 user_data_headers="$(curl_page '/s4gtm/user-data' -D- -o /dev/null -H 'X-Requested-With: XMLHttpRequest')"
 check_contains '/s4gtm/user-data ist no-store' 'no-store' "$user_data_headers"
-
 check '/s4gtm/user-data ohne Einwilligung leer' \
     '{"user":{}}' "$(curl_page '/s4gtm/user-data' -H 'X-Requested-With: XMLHttpRequest')"
 
-# --- 5) cookie-banner ------------------------------------------------------
+pending_headers="$(curl_page '/s4gtm/pending-events' -X POST -D- -o /dev/null -H 'X-Requested-With: XMLHttpRequest')"
+check_contains '/s4gtm/pending-events ist no-store' 'no-store' "$pending_headers"
+check_lacks 'ohne Einwilligung kein s4gtm-Cookie vom Server' 's4gtm-' "$(curl_page '/' -D- -o /dev/null)"
+
 offcanvas="$(curl_page '/cookie/offcanvas')"
 check_contains 'Cookie-Banner enthaelt den Analytics-Eintrag' 's4gtm-analytics' "$offcanvas"
+check_contains 'Cookie-Banner enthaelt den Marketing-Eintrag' 's4gtm-marketing' "$offcanvas"
+check_lacks 'Cookie-Banner ohne eigenen Enhanced-Conversions-Eintrag' 's4gtm-enhanced' "$offcanvas"
 
 echo
 if [ "$FAILED" -eq 0 ]; then

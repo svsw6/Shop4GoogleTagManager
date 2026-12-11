@@ -15,14 +15,11 @@ class StandardEventDecorator
     {
         $override = $this->configService->getStandardEventOverride($event->event, $salesChannelId);
 
-        $name = $override['ga4Event'] !== '' ? $override['ga4Event'] : $event->event;
-        $data = $event->data;
+        $payload = array_diff_key($override['payload'], array_flip(PayloadValidator::RESERVED_KEYS));
 
-        if ($override['payload'] !== []) {
-            $payload = array_diff_key($override['payload'], ['event' => null, 'ecommerce' => null]);
-            $data = array_merge($data, $payload);
-        }
-
-        return new DataLayerEvent($name, $data);
+        return $event->with(
+            $override['ga4Event'] !== '' ? $override['ga4Event'] : $event->event,
+            array_merge($event->data, $payload),
+        );
     }
 }

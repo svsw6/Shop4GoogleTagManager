@@ -2,7 +2,6 @@ import template from './s4gtm-inherit-switch.html.twig';
 
 const { Component } = Shopware;
 
-
 Component.register('s4gtm-inherit-switch', {
     template,
 

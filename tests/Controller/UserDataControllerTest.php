@@ -4,181 +4,155 @@ namespace Shop4GoogleTagManager\Tests\Controller;
 
 use PHPUnit\Framework\TestCase;
 use Shop4GoogleTagManager\Controller\UserDataController;
-use Shop4GoogleTagManager\Service\ConfigService;
 use Shop4GoogleTagManager\Service\ConsentService;
 use Shop4GoogleTagManager\Service\DataLayerService;
 use Shop4GoogleTagManager\Service\PendingEventStore;
-use Shop4GoogleTagManager\Struct\PluginConfig;
-use Shopware\Core\System\SalesChannel\SalesChannelContext;
-use Shopware\Core\System\SalesChannel\SalesChannelEntity;
+use Shop4GoogleTagManager\Tests\Support\BuildsConfigService;
+use Shop4GoogleTagManager\Tests\Support\BuildsContexts;
+use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 
 class UserDataControllerTest extends TestCase
 {
+    use BuildsConfigService;
+    use BuildsContexts;
+
     public function testReturnsUserDataWithNoStoreHeaders(): void
     {
-        $dataLayer = $this->createMock(DataLayerService::class);
-        $dataLayer->method('buildUserData')->willReturn(['customerId' => 'cust-1', 'isGuest' => false]);
+        $dataLayer = $this->dataLayer(['userId' => 'cust-1', 'isGuest' => false]);
 
-        $controller = new UserDataController($this->configService(operational: true), $dataLayer, $this->pendingStore());
+        $response = $this->controller($dataLayer)->userData($this->request(analytics: true), $this->salesChannelContext());
 
-        $response = $controller->userData($this->request(analyticsGranted: true), $this->context());
-
-        static::assertSame('{"user":{"customerId":"cust-1","isGuest":false}}', $response->getContent());
-
-        // niemals (shared) cachen
-        $cacheControl = $response->headers->get('Cache-Control');
-        static::assertStringContainsString('no-store', (string) $cacheControl);
-        static::assertStringContainsString('private', (string) $cacheControl);
+        static::assertSame('{"user":{"userId":"cust-1","isGuest":false}}', $response->getContent());
+        $this->assertNoStore($response);
     }
 
     public function testReturnsEmptyObjectWhenNotOperational(): void
     {
         $dataLayer = $this->createMock(DataLayerService::class);
-        // bei nicht-operativem plugin darf gar nicht erst gebaut werden
         $dataLayer->expects(static::never())->method('buildUserData');
+        $dataLayer->expects(static::never())->method('buildEnhancedConversionData');
 
-        $controller = new UserDataController($this->configService(operational: false), $dataLayer, $this->pendingStore());
+        $response = $this->controller($dataLayer, ['active' => false])
+            ->userData($this->request(analytics: true, marketing: true), $this->salesChannelContext());
 
-        $response = $controller->userData($this->request(analyticsGranted: true), $this->context());
-
-        // leeres objekt, nicht leeres array
         static::assertSame('{"user":{}}', $response->getContent());
     }
 
     public function testReturnsEmptyObjectWhenNoUserData(): void
     {
-        $dataLayer = $this->createMock(DataLayerService::class);
-        $dataLayer->method('buildUserData')->willReturn([]);
-
-        $controller = new UserDataController($this->configService(operational: true), $dataLayer, $this->pendingStore());
-
-        $response = $controller->userData($this->request(analyticsGranted: true), $this->context());
+        $response = $this->controller($this->dataLayer([]))->userData($this->request(analytics: true), $this->salesChannelContext());
 
         static::assertSame('{"user":{}}', $response->getContent());
     }
 
-    public function testReturnsEmptyObjectWhenAnalyticsConsentMissing(): void
+    public function testBuildsNoUserDataWithoutAnalyticsConsent(): void
     {
         $dataLayer = $this->createMock(DataLayerService::class);
-        // ohne analytics-einwilligung duerfen identifizierende daten gar nicht gebaut werden
         $dataLayer->expects(static::never())->method('buildUserData');
 
-        $controller = new UserDataController($this->configService(operational: true), $dataLayer, $this->pendingStore());
-
-        $response = $controller->userData($this->request(analyticsGranted: false), $this->context());
+        $response = $this->controller($dataLayer)->userData($this->request(analytics: false), $this->salesChannelContext());
 
         static::assertSame('{"user":{}}', $response->getContent());
+    }
+
+    public function testEnhancedConversionDependsOnTheMarketingCookie(): void
+    {
+        $dataLayer = $this->dataLayer([], ['sha256_email_address' => 'abc']);
+        $controller = $this->controller($dataLayer, ['enhancedConversions' => 'email']);
+
+        $withMarketing = $controller->userData($this->request(analytics: false, marketing: true), $this->salesChannelContext());
+        $withoutMarketing = $controller->userData($this->request(analytics: true, marketing: false), $this->salesChannelContext());
+
+        static::assertSame('{"user":{},"enhancedConversion":{"sha256_email_address":"abc"}}', $withMarketing->getContent());
+        static::assertSame('{"user":{}}', $withoutMarketing->getContent());
     }
 
     public function testPendingEventsDrainsQueueWithNoStoreHeaders(): void
     {
         $pendingStore = $this->createMock(PendingEventStore::class);
-        $pendingStore->expects(static::once())->method('pull')->willReturn([
-            ['event' => 'login', 'method' => 'shopware'],
-        ]);
+        $pendingStore->expects(static::once())->method('pull')->willReturn([['event' => 'login', 'method' => 'shopware']]);
 
-        $controller = new UserDataController(
-            $this->configService(operational: true),
-            $this->createMock(DataLayerService::class),
-            $pendingStore,
-        );
-
-        $response = $controller->pendingEvents($this->xhrRequest(), $this->context());
+        $response = $this->controller(null, [], $pendingStore)->pendingEvents($this->xhrRequest(), $this->salesChannelContext());
 
         static::assertSame('{"events":[{"event":"login","method":"shopware"}]}', $response->getContent());
-
-        $cacheControl = (string) $response->headers->get('Cache-Control');
-        static::assertStringContainsString('no-store', $cacheControl);
-        static::assertStringContainsString('private', $cacheControl);
+        $this->assertNoStore($response);
     }
 
-    public function testPendingEventsKeepsQueueWhenNotOperational(): void
+    public function testPendingEventsKeepsQueueWhenEventTrackingIsOff(): void
     {
         $pendingStore = $this->createMock(PendingEventStore::class);
-        // bei nicht-operativem plugin die queue NICHT leeren -> events landen auf der naechsten seite
         $pendingStore->expects(static::never())->method('pull');
 
-        $controller = new UserDataController(
-            $this->configService(operational: false),
-            $this->createMock(DataLayerService::class),
-            $pendingStore,
-        );
+        $inactive = $this->controller(null, ['active' => false], $pendingStore);
+        $noDataLayer = $this->controller(null, ['dataLayerEnabled' => false], $pendingStore);
 
-        $response = $controller->pendingEvents($this->xhrRequest(), $this->context());
-
-        static::assertSame('{"events":[]}', $response->getContent());
+        static::assertSame('{"events":[]}', $inactive->pendingEvents($this->xhrRequest(), $this->salesChannelContext())->getContent());
+        static::assertSame('{"events":[]}', $noDataLayer->pendingEvents($this->xhrRequest(), $this->salesChannelContext())->getContent());
     }
 
-    public function testPendingEventsIgnoresCrossSiteRequestWithoutXhrHeader(): void
+    public function testPendingEventsIgnoresRequestsWithoutXhrHeader(): void
     {
         $pendingStore = $this->createMock(PendingEventStore::class);
-        // ohne X-Requested-With-header (z.b. cross-site-GET via <img>) darf die queue NICHT geleert
-        // werden -> kein CSRF-bedingtes wegloeschen vorgemerkter events
         $pendingStore->expects(static::never())->method('pull');
 
-        $controller = new UserDataController(
-            $this->configService(operational: true),
-            $this->createMock(DataLayerService::class),
-            $pendingStore,
-        );
-
-        $response = $controller->pendingEvents(new Request(), $this->context());
+        $response = $this->controller(null, [], $pendingStore)->pendingEvents(new Request(), $this->salesChannelContext());
 
         static::assertSame('{"events":[]}', $response->getContent());
-
-        $cacheControl = (string) $response->headers->get('Cache-Control');
-        static::assertStringContainsString('no-store', $cacheControl);
+        $this->assertNoStore($response);
     }
 
-    private function pendingStore(): PendingEventStore
+    /**
+     * @param array<string, mixed> $user
+     * @param array<string, mixed> $enhancedConversion
+     */
+    private function dataLayer(array $user, array $enhancedConversion = []): DataLayerService
     {
-        return $this->createMock(PendingEventStore::class);
+        $dataLayer = $this->createMock(DataLayerService::class);
+        $dataLayer->method('buildUserData')->willReturn($user);
+        $dataLayer->method('buildEnhancedConversionData')->willReturn($enhancedConversion);
+
+        return $dataLayer;
     }
 
-    private function configService(bool $operational): ConfigService
+    /**
+     * @param array<string, mixed> $config
+     */
+    private function controller(?DataLayerService $dataLayer = null, array $config = [], ?PendingEventStore $pendingStore = null): UserDataController
     {
-        $configService = $this->createMock(ConfigService::class);
-        $configService->method('getConfig')->willReturn(new PluginConfig(
-            active: $operational,
-            containerId: $operational ? 'GTM-ABC123' : '',
-            debug: false,
-            consentMode: true,
-            dataLayerEnabled: true,
-            enhancedEcommerce: true,
-            checkoutTracking: true,
-            remarketing: true,
-            userIdTracking: false,
-            customerTracking: true,
-            trackContactForm: false,
-            trackNewsletter: true,
-            trackCustomForms: false,
-        ));
+        $configService = $this->configService($config);
 
-        return $configService;
+        return new UserDataController(
+            $configService,
+            new ConsentService($configService),
+            $dataLayer ?? $this->createMock(DataLayerService::class),
+            $pendingStore ?? $this->createMock(PendingEventStore::class),
+        );
     }
 
-    private function request(bool $analyticsGranted): Request
+    private function request(bool $analytics, bool $marketing = false): Request
     {
-        $cookies = $analyticsGranted ? [ConsentService::COOKIE_ANALYTICS => '1'] : [];
+        $cookies = [];
+        if ($analytics) {
+            $cookies[ConsentService::COOKIE_ANALYTICS] = '1';
+        }
+        if ($marketing) {
+            $cookies[ConsentService::COOKIE_MARKETING] = '1';
+        }
 
         return new Request([], [], [], $cookies);
     }
 
-    // same-origin-XHR, wie das storefront-js es stellt (X-Requested-With: XMLHttpRequest)
     private function xhrRequest(): Request
     {
         return new Request([], [], [], [], [], ['HTTP_X_REQUESTED_WITH' => 'XMLHttpRequest']);
     }
 
-    private function context(): SalesChannelContext
+    private function assertNoStore(JsonResponse $response): void
     {
-        $salesChannel = $this->createMock(SalesChannelEntity::class);
-        $salesChannel->method('getId')->willReturn('sc-1');
+        $cacheControl = (string) $response->headers->get('Cache-Control');
 
-        $context = $this->createMock(SalesChannelContext::class);
-        $context->method('getSalesChannel')->willReturn($salesChannel);
-
-        return $context;
+        static::assertStringContainsString('no-store', $cacheControl);
+        static::assertStringContainsString('private', $cacheControl);
     }
 }

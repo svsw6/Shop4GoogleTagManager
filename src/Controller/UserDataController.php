@@ -16,6 +16,7 @@ class UserDataController
 {
     public function __construct(
         private readonly ConfigService $configService,
+        private readonly ConsentService $consentService,
         private readonly DataLayerService $dataLayerService,
         private readonly PendingEventStore $pendingEventStore,
     ) {
@@ -29,25 +30,23 @@ class UserDataController
     )]
     public function userData(Request $request, SalesChannelContext $context): JsonResponse
     {
-        $config = $this->configService->getConfig($context->getSalesChannel()->getId());
-        $unmanaged = !$config->isConsentManaged();
+        $salesChannelId = $context->getSalesChannelId();
+        $operational = $this->configService->getConfig($salesChannelId)->isOperational();
 
-        $analyticsGranted = $unmanaged || $request->cookies->get(ConsentService::COOKIE_ANALYTICS) === '1';
-        $data = ($config->isOperational() && $analyticsGranted)
+        $user = $operational && $this->consentService->isAnalyticsGranted($request, $salesChannelId)
             ? $this->dataLayerService->buildUserData($context)
             : [];
 
-        $payload = ['user' => $data === [] ? new \stdClass() : $data];
+        $enhancedConversion = $operational && $this->consentService->isMarketingGranted($request, $salesChannelId)
+            ? $this->dataLayerService->buildEnhancedConversionData($context)
+            : [];
 
-        $adUserDataGranted = $unmanaged || $request->cookies->get(ConsentService::COOKIE_ENHANCED) === '1';
-        if ($config->isOperational() && $config->enhancedConversionsEnabled() && $adUserDataGranted) {
-            $ec = $this->dataLayerService->buildEnhancedConversionData($context);
-            if ($ec !== []) {
-                $payload['enhancedConversion'] = $ec;
-            }
+        $payload = ['user' => $user === [] ? new \stdClass() : $user];
+        if ($enhancedConversion !== []) {
+            $payload['enhancedConversion'] = $enhancedConversion;
         }
 
-        return $this->noStore(new JsonResponse($payload));
+        return NoStoreJsonResponse::create($payload);
     }
 
     #[Route(
@@ -58,26 +57,10 @@ class UserDataController
     )]
     public function pendingEvents(Request $request, SalesChannelContext $context): JsonResponse
     {
-        if (!$request->isXmlHttpRequest()) {
-            return $this->noStore(new JsonResponse(['events' => []]));
-        }
+        $tracksEvents = $this->configService->getConfig($context->getSalesChannelId())->tracksEvents();
 
-        $config = $this->configService->getConfig($context->getSalesChannel()->getId());
-
-        $events = ($config->isOperational() && $config->dataLayerEnabled)
-            ? $this->pendingEventStore->pull()
-            : [];
-
-        return $this->noStore(new JsonResponse(['events' => $events]));
-    }
-
-    private function noStore(JsonResponse $response): JsonResponse
-    {
-        $response->setPrivate();
-        $response->headers->addCacheControlDirective('no-store');
-        $response->headers->addCacheControlDirective('no-cache');
-        $response->headers->addCacheControlDirective('must-revalidate');
-
-        return $response;
+        return NoStoreJsonResponse::create([
+            'events' => $request->isXmlHttpRequest() && $tracksEvents ? $this->pendingEventStore->pull() : [],
+        ]);
     }
 }

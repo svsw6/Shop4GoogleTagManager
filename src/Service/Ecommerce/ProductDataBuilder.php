@@ -5,8 +5,12 @@ namespace Shop4GoogleTagManager\Service\Ecommerce;
 use Shop4GoogleTagManager\Struct\DataLayerEvent;
 use Shopware\Core\Content\Product\SalesChannel\SalesChannelProductEntity;
 use Shopware\Core\System\SalesChannel\SalesChannelContext;
+
 class ProductDataBuilder
 {
+    public const SEARCH_LIST_ID = 'search_results';
+    public const SEARCH_LIST_NAME = 'Search results';
+
     public function __construct(
         private readonly ItemFactory $itemFactory,
     ) {
@@ -19,12 +23,15 @@ class ProductDataBuilder
         return new DataLayerEvent('view_item', [
             'ecommerce' => [
                 'currency' => $context->getCurrency()->getIsoCode(),
-                'value' => $item['price'] ?? 0.0,
+                'value' => $item['price'],
                 'items' => [$item],
             ],
         ]);
     }
 
+    /**
+     * @param list<SalesChannelProductEntity> $products
+     */
     public function buildViewItemList(
         array $products,
         SalesChannelContext $context,
@@ -34,10 +41,10 @@ class ProductDataBuilder
         ?string $itemCategory = null,
     ): DataLayerEvent {
         $rootCategoryId = $this->rootCategoryId($context);
+
         $items = [];
-        $index = $startIndex;
-        foreach ($products as $product) {
-            $item = $this->itemFactory->fromProduct($product, 1, $index, $rootCategoryId);
+        foreach (array_values($products) as $offset => $product) {
+            $item = $this->itemFactory->fromProduct($product, 1, $startIndex + $offset, $rootCategoryId);
             $item['item_list_id'] = $listId;
             $item['item_list_name'] = $listName;
 
@@ -45,7 +52,6 @@ class ProductDataBuilder
                 $item['item_category'] ??= $itemCategory;
             }
             $items[] = $item;
-            ++$index;
         }
 
         return new DataLayerEvent('view_item_list', [
@@ -58,31 +64,17 @@ class ProductDataBuilder
         ]);
     }
 
-    public function buildSearch(
-        string $searchTerm,
-        array $products,
-        SalesChannelContext $context,
-        int $startIndex = 0,
-        bool $includeSearchTerm = true,
-    ): DataLayerEvent {
-        $rootCategoryId = $this->rootCategoryId($context);
-        $items = [];
-        $index = $startIndex;
-        foreach ($products as $product) {
-            $items[] = $this->itemFactory->fromProduct($product, 1, $index, $rootCategoryId);
-            ++$index;
-        }
+    /**
+     * @param list<SalesChannelProductEntity> $products
+     */
+    public function buildSearchResults(array $products, SalesChannelContext $context, int $startIndex = 0): DataLayerEvent
+    {
+        return $this->buildViewItemList($products, $context, self::SEARCH_LIST_ID, self::SEARCH_LIST_NAME, $startIndex);
+    }
 
-        $data = [];
-        if ($includeSearchTerm) {
-            $data['search_term'] = $searchTerm;
-        }
-        $data['ecommerce'] = [
-            'currency' => $context->getCurrency()->getIsoCode(),
-            'items' => $items,
-        ];
-
-        return new DataLayerEvent('search', $data);
+    public function buildSearch(string $searchTerm, bool $includeSearchTerm = true): DataLayerEvent
+    {
+        return new DataLayerEvent('search', $includeSearchTerm ? ['search_term' => $searchTerm] : []);
     }
 
     private function rootCategoryId(SalesChannelContext $context): string

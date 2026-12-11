@@ -14,20 +14,6 @@
             <tag name="shopware.entity.definition" entity="s4gtm_event_sales_channel"/>
         </service>
 
-        <service id="Shop4GoogleTagManager\Service\CustomEventService">
-            <argument type="service" id="s4gtm_event.repository"/>
-            <argument type="service" id="cache.object"/>
-        </service>
-
-        <service id="Shop4GoogleTagManager\Subscriber\GtmEventCacheSubscriber">
-            <argument type="service" id="Shop4GoogleTagManager\Service\CustomEventService"/>
-            <tag name="kernel.event_subscriber"/>
-        </service>
-
-        <service id="Shop4GoogleTagManager\Service\StandardEventDecorator">
-            <argument type="service" id="Shop4GoogleTagManager\Service\ConfigService"/>
-        </service>
-
         <service id="Shop4GoogleTagManager\Service\PayloadValidator"/>
 
         <service id="Shop4GoogleTagManager\Service\ConfigService">
@@ -35,48 +21,28 @@
             <argument type="service" id="Shop4GoogleTagManager\Service\PayloadValidator"/>
         </service>
 
-        <service id="Shop4GoogleTagManager\Service\CookieProvider"
-                 decorates="Shopware\Storefront\Framework\Cookie\CookieProviderInterface">
-            <argument type="service" id="Shop4GoogleTagManager\Service\CookieProvider.inner"/>
-            <argument type="service" id="Shop4GoogleTagManager\Service\ConfigService"/>
-            <argument type="service" id="request_stack"/>
-        </service>
-
         <service id="Shop4GoogleTagManager\Service\ConsentService">
             <argument type="service" id="Shop4GoogleTagManager\Service\ConfigService"/>
         </service>
 
+        <service id="Shop4GoogleTagManager\Service\CustomEventService">
+            <argument type="service" id="s4gtm_event.repository"/>
+            <argument type="service" id="cache.object"/>
+        </service>
+
+        <service id="Shop4GoogleTagManager\Service\StandardEventDecorator">
+            <argument type="service" id="Shop4GoogleTagManager\Service\ConfigService"/>
+        </service>
+
+        <service id="Shop4GoogleTagManager\Service\EnhancedConversionBuilder"/>
+
         <service id="Shop4GoogleTagManager\Service\DataLayerService">
             <argument type="service" id="Shop4GoogleTagManager\Service\ConfigService"/>
+            <argument type="service" id="Shop4GoogleTagManager\Service\EnhancedConversionBuilder"/>
         </service>
 
         <service id="Shop4GoogleTagManager\Service\PendingEventStore">
             <argument type="service" id="request_stack"/>
-        </service>
-
-        <service id="Shop4GoogleTagManager\Service\Ecommerce\ItemFactory"/>
-
-        <service id="Shop4GoogleTagManager\Service\Ecommerce\ManufacturerNameResolver">
-            <argument type="service" id="product_manufacturer.repository"/>
-        </service>
-
-        <service id="Shop4GoogleTagManager\Service\Ecommerce\ProductDataBuilder">
-            <argument type="service" id="Shop4GoogleTagManager\Service\Ecommerce\ItemFactory"/>
-        </service>
-
-        <service id="Shop4GoogleTagManager\Service\Ecommerce\CartDataBuilder">
-            <argument type="service" id="Shop4GoogleTagManager\Service\Ecommerce\ItemFactory"/>
-            <argument type="service" id="Shop4GoogleTagManager\Service\Ecommerce\ManufacturerNameResolver"/>
-        </service>
-
-        <service id="Shop4GoogleTagManager\Service\Ecommerce\OrderDataBuilder">
-            <argument type="service" id="Shop4GoogleTagManager\Service\Ecommerce\ItemFactory"/>
-            <argument type="service" id="Shop4GoogleTagManager\Service\Ecommerce\ManufacturerNameResolver"/>
-        </service>
-
-        <service id="Shop4GoogleTagManager\Twig\GtmTwigExtension">
-            <argument type="service" id="Shop4GoogleTagManager\Service\Ecommerce\ItemFactory"/>
-            <tag name="twig.extension"/>
         </service>
 
         <service id="Shop4GoogleTagManager\Service\GtmRenderContextFactory">
@@ -87,6 +53,89 @@
             <argument type="service" id="Shop4GoogleTagManager\Service\PendingEventStore"/>
         </service>
 
+        <service id="Shop4GoogleTagManager\Service\Ecommerce\ItemFactory"/>
+
+        <service id="Shop4GoogleTagManager\Service\Ecommerce\CartLineItemCollector"/>
+
+        <service id="Shop4GoogleTagManager\Service\Ecommerce\OrderLineItemCollector"/>
+
+        <service id="Shop4GoogleTagManager\Service\Ecommerce\ManufacturerNameResolver">
+            <argument type="service" id="product_manufacturer.repository"/>
+            <tag name="kernel.reset" method="reset"/>
+        </service>
+
+        <service id="Shop4GoogleTagManager\Service\Ecommerce\ProductCategoryPathResolver">
+            <argument type="service" id="product.repository"/>
+            <argument type="service" id="Shopware\Core\Content\Category\Service\CategoryBreadcrumbBuilder"/>
+            <tag name="kernel.reset" method="reset"/>
+        </service>
+
+        <service id="Shop4GoogleTagManager\Service\Ecommerce\LineItemMapper">
+            <argument type="service" id="Shop4GoogleTagManager\Service\Ecommerce\ItemFactory"/>
+            <argument type="service" id="Shop4GoogleTagManager\Service\Ecommerce\ManufacturerNameResolver"/>
+            <argument type="service" id="Shop4GoogleTagManager\Service\Ecommerce\ProductCategoryPathResolver"/>
+        </service>
+
+        <service id="Shop4GoogleTagManager\Service\Ecommerce\ProductDataBuilder">
+            <argument type="service" id="Shop4GoogleTagManager\Service\Ecommerce\ItemFactory"/>
+        </service>
+
+        <service id="Shop4GoogleTagManager\Service\Ecommerce\CartDataBuilder">
+            <argument type="service" id="Shop4GoogleTagManager\Service\Ecommerce\CartLineItemCollector"/>
+            <argument type="service" id="Shop4GoogleTagManager\Service\Ecommerce\LineItemMapper"/>
+        </service>
+
+        <service id="Shop4GoogleTagManager\Service\Ecommerce\OrderDataBuilder">
+            <argument type="service" id="Shop4GoogleTagManager\Service\Ecommerce\OrderLineItemCollector"/>
+            <argument type="service" id="Shop4GoogleTagManager\Service\Ecommerce\LineItemMapper"/>
+        </service>
+
+        <service id="Shop4GoogleTagManager\Twig\GtmTwigExtension">
+            <argument type="service" id="Shop4GoogleTagManager\Service\Ecommerce\ItemFactory"/>
+            <argument type="service" id="Shop4GoogleTagManager\Service\Ecommerce\LineItemMapper"/>
+            <tag name="twig.extension"/>
+        </service>
+
+        <service id="s4gtm.measurement_protocol.http_client" class="GuzzleHttp\Client"/>
+
+        <service id="Shop4GoogleTagManager\Service\MeasurementProtocol\ClientIdentityReader">
+            <argument type="service" id="Shop4GoogleTagManager\Service\ConsentService"/>
+        </service>
+
+        <service id="Shop4GoogleTagManager\Service\MeasurementProtocol\OrderTrackingStore">
+            <argument type="service" id="order.repository"/>
+        </service>
+
+        <service id="Shop4GoogleTagManager\Service\MeasurementProtocol\MeasurementProtocolClient">
+            <argument type="service" id="s4gtm.measurement_protocol.http_client"/>
+            <argument type="service" id="logger"/>
+        </service>
+
+        <service id="Shop4GoogleTagManager\Service\MeasurementProtocol\OrderEventSender">
+            <argument type="service" id="Shop4GoogleTagManager\Service\ConfigService"/>
+            <argument type="service" id="Shop4GoogleTagManager\Service\MeasurementProtocol\OrderTrackingStore"/>
+            <argument type="service" id="Shop4GoogleTagManager\Service\Ecommerce\OrderDataBuilder"/>
+            <argument type="service" id="Shop4GoogleTagManager\Service\StandardEventDecorator"/>
+            <argument type="service" id="Shop4GoogleTagManager\Service\MeasurementProtocol\MeasurementProtocolClient"/>
+            <argument type="service" id="Shopware\Core\System\SalesChannel\Context\SalesChannelContextRestorer"/>
+        </service>
+
+        <service id="Shop4GoogleTagManager\Message\SendMissingPurchaseHandler">
+            <argument type="service" id="Shop4GoogleTagManager\Service\MeasurementProtocol\OrderEventSender"/>
+            <tag name="messenger.message_handler"/>
+        </service>
+
+        <service id="Shop4GoogleTagManager\Controller\UserDataController" public="true">
+            <argument type="service" id="Shop4GoogleTagManager\Service\ConfigService"/>
+            <argument type="service" id="Shop4GoogleTagManager\Service\ConsentService"/>
+            <argument type="service" id="Shop4GoogleTagManager\Service\DataLayerService"/>
+            <argument type="service" id="Shop4GoogleTagManager\Service\PendingEventStore"/>
+        </service>
+
+        <service id="Shop4GoogleTagManager\Controller\PurchaseTrackedController" public="true">
+            <argument type="service" id="Shop4GoogleTagManager\Service\MeasurementProtocol\OrderTrackingStore"/>
+        </service>
+
         <service id="Shop4GoogleTagManager\Subscriber\StorefrontRenderSubscriber">
             <argument type="service" id="Shop4GoogleTagManager\Service\ConfigService"/>
             <argument type="service" id="Shop4GoogleTagManager\Service\GtmRenderContextFactory"/>
@@ -94,38 +143,37 @@
             <tag name="kernel.event_subscriber"/>
         </service>
 
+        <service id="Shop4GoogleTagManager\Subscriber\CookieGroupSubscriber">
+            <argument type="service" id="Shop4GoogleTagManager\Service\ConfigService"/>
+            <tag name="kernel.event_subscriber"/>
+        </service>
+
         <service id="Shop4GoogleTagManager\Subscriber\ProductPageSubscriber">
             <argument type="service" id="Shop4GoogleTagManager\Service\ConfigService"/>
-            <argument type="service" id="Shop4GoogleTagManager\Service\Ecommerce\ProductDataBuilder"/>
             <argument type="service" id="Shop4GoogleTagManager\Service\CustomEventService"/>
             <argument type="service" id="Shop4GoogleTagManager\Service\StandardEventDecorator"/>
             <argument type="service" id="logger"/>
+            <argument type="service" id="Shop4GoogleTagManager\Service\Ecommerce\ProductDataBuilder"/>
             <tag name="kernel.event_subscriber"/>
         </service>
 
         <service id="Shop4GoogleTagManager\Subscriber\CheckoutPageSubscriber">
             <argument type="service" id="Shop4GoogleTagManager\Service\ConfigService"/>
-            <argument type="service" id="Shop4GoogleTagManager\Service\Ecommerce\CartDataBuilder"/>
-            <argument type="service" id="Shop4GoogleTagManager\Service\Ecommerce\OrderDataBuilder"/>
             <argument type="service" id="Shop4GoogleTagManager\Service\CustomEventService"/>
             <argument type="service" id="Shop4GoogleTagManager\Service\StandardEventDecorator"/>
             <argument type="service" id="logger"/>
+            <argument type="service" id="Shop4GoogleTagManager\Service\Ecommerce\CartDataBuilder"/>
             <tag name="kernel.event_subscriber"/>
         </service>
 
-        <service id="Shop4GoogleTagManager\Controller\UserDataController" public="true">
+        <service id="Shop4GoogleTagManager\Subscriber\FinishPageSubscriber">
             <argument type="service" id="Shop4GoogleTagManager\Service\ConfigService"/>
-            <argument type="service" id="Shop4GoogleTagManager\Service\DataLayerService"/>
-            <argument type="service" id="Shop4GoogleTagManager\Service\PendingEventStore"/>
-        </service>
-
-        <service id="Shop4GoogleTagManager\Subscriber\PendingEventCookieSubscriber">
-            <argument type="service" id="Shop4GoogleTagManager\Service\PendingEventStore"/>
-            <tag name="kernel.event_subscriber"/>
-        </service>
-
-        <service id="Shop4GoogleTagManager\Subscriber\GtmEventValidationSubscriber">
-            <argument type="service" id="Shop4GoogleTagManager\Service\PayloadValidator"/>
+            <argument type="service" id="Shop4GoogleTagManager\Service\CustomEventService"/>
+            <argument type="service" id="Shop4GoogleTagManager\Service\StandardEventDecorator"/>
+            <argument type="service" id="logger"/>
+            <argument type="service" id="Shop4GoogleTagManager\Service\Ecommerce\OrderDataBuilder"/>
+            <argument type="service" id="Shop4GoogleTagManager\Service\EnhancedConversionBuilder"/>
+            <argument type="service" id="Shop4GoogleTagManager\Service\ConsentService"/>
             <tag name="kernel.event_subscriber"/>
         </service>
 
@@ -134,6 +182,43 @@
             <argument type="service" id="Shop4GoogleTagManager\Service\PendingEventStore"/>
             <argument type="service" id="Shop4GoogleTagManager\Service\StandardEventDecorator"/>
             <argument type="service" id="logger"/>
+            <tag name="kernel.event_subscriber"/>
+        </service>
+
+        <service id="Shop4GoogleTagManager\Subscriber\CartSubscriber">
+            <argument type="service" id="Shop4GoogleTagManager\Service\ConfigService"/>
+            <argument type="service" id="Shop4GoogleTagManager\Service\Ecommerce\CartDataBuilder"/>
+            <argument type="service" id="Shop4GoogleTagManager\Service\PendingEventStore"/>
+            <argument type="service" id="Shop4GoogleTagManager\Service\StandardEventDecorator"/>
+            <argument type="service" id="request_stack"/>
+            <argument type="service" id="logger"/>
+            <tag name="kernel.event_subscriber"/>
+        </service>
+
+        <service id="Shop4GoogleTagManager\Subscriber\OrderTrackingSubscriber">
+            <argument type="service" id="Shop4GoogleTagManager\Service\ConfigService"/>
+            <argument type="service" id="Shop4GoogleTagManager\Service\MeasurementProtocol\ClientIdentityReader"/>
+            <argument type="service" id="Shop4GoogleTagManager\Service\MeasurementProtocol\OrderTrackingStore"/>
+            <argument type="service" id="Shop4GoogleTagManager\Service\MeasurementProtocol\OrderEventSender"/>
+            <argument type="service" id="messenger.default_bus"/>
+            <argument type="service" id="request_stack"/>
+            <argument type="service" id="logger"/>
+            <tag name="kernel.event_subscriber"/>
+        </service>
+
+        <service id="Shop4GoogleTagManager\Subscriber\PendingEventCookieSubscriber">
+            <argument type="service" id="Shop4GoogleTagManager\Service\PendingEventStore"/>
+            <argument type="service" id="Shop4GoogleTagManager\Service\ConsentService"/>
+            <tag name="kernel.event_subscriber"/>
+        </service>
+
+        <service id="Shop4GoogleTagManager\Subscriber\GtmEventCacheSubscriber">
+            <argument type="service" id="Shop4GoogleTagManager\Service\CustomEventService"/>
+            <tag name="kernel.event_subscriber"/>
+        </service>
+
+        <service id="Shop4GoogleTagManager\Subscriber\GtmEventValidationSubscriber">
+            <argument type="service" id="Shop4GoogleTagManager\Service\PayloadValidator"/>
             <tag name="kernel.event_subscriber"/>
         </service>
 

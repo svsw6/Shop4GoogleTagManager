@@ -2,10 +2,16 @@ export const PRODUCT_DATA_SELECTOR = '.s4gtm-product-data';
 export const CART_ITEM_DATA_SELECTOR = '.s4gtm-cart-item-data';
 export const CORE_PRODUCT_SELECTOR = '[data-product-information]';
 
+const LISTING_SELECTOR = '.cms-element-product-listing-wrapper';
+
 export default class GtmItemReader {
+    constructor(listItemCategory = null) {
+        this._listItemCategory = listItemCategory || null;
+    }
+
     parseAnnotated(el) {
         try {
-            return JSON.parse(el.getAttribute('data-s4gtm-item'));
+            return this._withListCategory(JSON.parse(el.getAttribute('data-s4gtm-item')), el);
         } catch (error) {
             return null;
         }
@@ -34,57 +40,64 @@ export default class GtmItemReader {
             item.item_brand = data.brand;
         }
 
-        return item;
+        return this._withListCategory(item, box);
+    }
+
+    forBox(box) {
+        const annotated = box.querySelector(PRODUCT_DATA_SELECTOR);
+        return annotated === null ? this.parseCoreProduct(box) : this.parseAnnotated(annotated);
     }
 
     forElement(el) {
         const box = el.closest(CORE_PRODUCT_SELECTOR);
         if (box !== null) {
-            const annotated = box.querySelector(PRODUCT_DATA_SELECTOR);
-            return annotated ? this.parseAnnotated(annotated) : this.parseCoreProduct(box);
+            return this.forBox(box);
         }
 
-        const all = document.querySelectorAll(PRODUCT_DATA_SELECTOR);
-        return all.length === 1 ? this.parseAnnotated(all[0]) : null;
+        const nearest = this._nearest(el, PRODUCT_DATA_SELECTOR);
+        return nearest === null ? null : this.parseAnnotated(nearest);
     }
 
     forForm(form, selector) {
-        const item = this._annotatedForForm(form, selector);
-        if (item !== null) {
-            return item;
+        const annotated = form.querySelector(selector) || this._nearest(form, selector);
+        if (annotated !== null) {
+            return this.parseAnnotated(annotated);
         }
 
-        if (selector === PRODUCT_DATA_SELECTOR) {
-            const box = form.closest(CORE_PRODUCT_SELECTOR);
-            return box === null ? null : this.parseCoreProduct(box);
-        }
-
-        return null;
+        const box = selector === PRODUCT_DATA_SELECTOR ? form.closest(CORE_PRODUCT_SELECTOR) : null;
+        return box === null ? null : this.parseCoreProduct(box);
     }
 
-    _annotatedForForm(form, selector) {
-        const inForm = form.querySelector(selector);
-        if (inForm) {
-            return this.parseAnnotated(inForm);
+    collectProducts(root) {
+        const annotated = this._unique(root.querySelectorAll(PRODUCT_DATA_SELECTOR), (node) => this.parseAnnotated(node));
+        if (annotated.length > 0) {
+            return annotated;
         }
 
+        return this._unique(root.querySelectorAll(CORE_PRODUCT_SELECTOR), (node) => this.parseCoreProduct(node));
+    }
+
+    collectCartItems(root) {
+        return this._unique(root.querySelectorAll(CART_ITEM_DATA_SELECTOR), (node) => this.parseAnnotated(node));
+    }
+
+    _withListCategory(item, el) {
+        if (item && this._listItemCategory !== null && item.item_category === undefined && el.closest(LISTING_SELECTOR) !== null) {
+            item.item_category = this._listItemCategory;
+        }
+        return item;
+    }
+
+    _nearest(origin, selector) {
         const candidates = Array.from(document.querySelectorAll(selector));
-        if (candidates.length === 0) {
-            return null;
-        }
-        if (candidates.length === 1) {
-            return this.parseAnnotated(candidates[0]);
+        if (candidates.length <= 1) {
+            return candidates[0] || null;
         }
 
-        const nearest = this._nearestByCommonAncestor(form, candidates);
-        return nearest ? this.parseAnnotated(nearest) : null;
-    }
-
-    _nearestByCommonAncestor(form, candidates) {
-        const formDepth = new Map();
+        const depthOfAncestor = new Map();
         let depth = 0;
-        for (let node = form; node; node = node.parentElement) {
-            formDepth.set(node, depth);
+        for (let node = origin; node; node = node.parentElement) {
+            depthOfAncestor.set(node, depth);
             depth += 1;
         }
 
@@ -93,47 +106,38 @@ export default class GtmItemReader {
         let ambiguous = false;
 
         candidates.forEach((candidate) => {
-            for (let node = candidate; node; node = node.parentElement) {
-                if (formDepth.has(node)) {
-                    const d = formDepth.get(node);
-                    if (d < bestDepth) {
-                        bestDepth = d;
-                        best = candidate;
-                        ambiguous = false;
-                    } else if (d === bestDepth) {
-                        ambiguous = true;
-                    }
-                    break;
-                }
+            const candidateDepth = this._sharedAncestorDepth(candidate, depthOfAncestor);
+            if (candidateDepth < bestDepth) {
+                best = candidate;
+                bestDepth = candidateDepth;
+                ambiguous = false;
+            } else if (candidateDepth === bestDepth) {
+                ambiguous = true;
             }
         });
 
         return ambiguous ? null : best;
     }
 
-    collectProducts(root) {
-        const annotated = this._map(root.querySelectorAll(PRODUCT_DATA_SELECTOR), (n) => this.parseAnnotated(n));
-        if (annotated.length > 0) {
-            return annotated;
+    _sharedAncestorDepth(candidate, depthOfAncestor) {
+        for (let node = candidate; node; node = node.parentElement) {
+            if (depthOfAncestor.has(node)) {
+                return depthOfAncestor.get(node);
+            }
         }
-
-        return this._map(root.querySelectorAll(CORE_PRODUCT_SELECTOR), (n) => this.parseCoreProduct(n));
+        return Infinity;
     }
 
-    collectCartItems(root) {
-        return this._map(root.querySelectorAll(CART_ITEM_DATA_SELECTOR), (n) => this.parseAnnotated(n));
-    }
-
-    _map(nodes, parse) {
+    _unique(nodes, parse) {
         const items = [];
-        const seen = [];
+        const seen = new Set();
 
         Array.prototype.forEach.call(nodes, (node) => {
             const item = parse(node);
-            if (item === null || item.item_id === undefined || seen.indexOf(item.item_id) !== -1) {
+            if (item === null || item.item_id === undefined || seen.has(item.item_id)) {
                 return;
             }
-            seen.push(item.item_id);
+            seen.add(item.item_id);
             items.push(item);
         });
 

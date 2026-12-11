@@ -1,0 +1,45 @@
+{% block s4gtm_inherit_field %}
+    <sw-inherit-wrapper
+            :value="value"
+            :inherited-value="inheritedValue"
+            :has-parent="hasParent"
+            :label="label"
+            :help-text="helpText"
+            @update:value="$emit('update:value', $event)">
+        <template #content="{ currentValue, updateCurrentValue, isInherited }">
+            <mt-select
+                    v-if="type === 'select'"
+                    :model-value="currentValue"
+                    :disabled="isInherited"
+                    :options="options"
+                    @update:model-value="updateCurrentValue">
+            </mt-select>
+            <mt-number-field
+                    v-else-if="type === 'number'"
+                    :model-value="currentValue"
+                    :disabled="isInherited"
+                    number-type="int"
+                    :min="min"
+                    :max="max"
+                    :step="step"
+                    @update:model-value="updateCurrentValue">
+            </mt-number-field>
+            <mt-password-field
+                    v-else-if="type === 'password'"
+                    :model-value="currentValue"
+                    :disabled="isInherited"
+                    :placeholder="placeholder"
+                    :error="error"
+                    @update:model-value="updateCurrentValue">
+            </mt-password-field>
+            <mt-text-field
+                    v-else
+                    :model-value="currentValue"
+                    :disabled="isInherited"
+                    :placeholder="placeholder"
+                    :error="error"
+                    @update:model-value="updateCurrentValue">
+            </mt-text-field>
+        </template>
+    </sw-inherit-wrapper>
+{% endblock %}

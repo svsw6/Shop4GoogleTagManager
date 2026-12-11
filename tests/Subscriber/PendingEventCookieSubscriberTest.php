@@ -3,8 +3,10 @@
 namespace Shop4GoogleTagManager\Tests\Subscriber;
 
 use PHPUnit\Framework\TestCase;
+use Shop4GoogleTagManager\Service\ConsentService;
 use Shop4GoogleTagManager\Service\PendingEventStore;
 use Shop4GoogleTagManager\Subscriber\PendingEventCookieSubscriber;
+use Shop4GoogleTagManager\Tests\Support\BuildsConfigService;
 use Shopware\Core\PlatformRequest;
 use Symfony\Component\HttpFoundation\Cookie;
 use Symfony\Component\HttpFoundation\Request;
@@ -14,21 +16,32 @@ use Symfony\Component\HttpKernel\HttpKernelInterface;
 
 class PendingEventCookieSubscriberTest extends TestCase
 {
-    public function testSetsCookieWhenEventsAreQueued(): void
-    {
-        $response = $this->dispatch($this->request(), hasPending: true);
+    use BuildsConfigService;
 
-        $cookie = $this->findCookie($response);
+    public function testSetsReadableCookieWhenEventsAreQueuedAndAnalyticsIsGranted(): void
+    {
+        $cookie = $this->findCookie($this->dispatch($this->request(analytics: true), hasPending: true));
 
         static::assertNotNull($cookie);
         static::assertSame('1', $cookie->getValue());
-        // das storefront-js muss es lesen koennen
         static::assertFalse($cookie->isHttpOnly());
+    }
+
+    public function testSetsNoCookieWithoutAnalyticsConsent(): void
+    {
+        static::assertNull($this->findCookie($this->dispatch($this->request(analytics: false), hasPending: true)));
+    }
+
+    public function testSetsCookieWithoutConsentWhenConsentIsNotManaged(): void
+    {
+        $response = $this->dispatch($this->request(analytics: false), hasPending: true, config: ['consentSource' => 'none']);
+
+        static::assertNotNull($this->findCookie($response));
     }
 
     public function testClearsCookieWhenQueueIsEmpty(): void
     {
-        $request = $this->request();
+        $request = $this->request(analytics: true);
         $request->cookies->set(PendingEventStore::FLAG_COOKIE, '1');
 
         $cookie = $this->findCookie($this->dispatch($request, hasPending: false));
@@ -37,20 +50,29 @@ class PendingEventCookieSubscriberTest extends TestCase
         static::assertSame('', $cookie->getValue());
     }
 
-    public function testDoesNothingWhenStateAlreadyMatches(): void
+    public function testClearsCookieWhenConsentWasWithdrawn(): void
     {
-        $request = $this->request();
+        $request = $this->request(analytics: false);
         $request->cookies->set(PendingEventStore::FLAG_COOKIE, '1');
 
-        static::assertNull($this->findCookie($this->dispatch($request, hasPending: true)));
-        static::assertNull($this->findCookie($this->dispatch($this->request(), hasPending: false)));
+        $cookie = $this->findCookie($this->dispatch($request, hasPending: true));
+
+        static::assertNotNull($cookie);
+        static::assertSame('', $cookie->getValue());
+    }
+
+    public function testDoesNothingWhenStateAlreadyMatches(): void
+    {
+        $flagged = $this->request(analytics: true);
+        $flagged->cookies->set(PendingEventStore::FLAG_COOKIE, '1');
+
+        static::assertNull($this->findCookie($this->dispatch($flagged, hasPending: true)));
+        static::assertNull($this->findCookie($this->dispatch($this->request(analytics: true), hasPending: false)));
     }
 
     public function testSkipsCacheableRoutes(): void
     {
-        // ein Set-Cookie auf einer cachebaren Antwort wuerde das Flag im HTTP-Cache
-        // landen lassen und damit an fremde Besucher ausgeliefert
-        $request = $this->request();
+        $request = $this->request(analytics: true);
         $request->attributes->set(PlatformRequest::ATTRIBUTE_HTTP_CACHE, true);
 
         static::assertNull($this->findCookie($this->dispatch($request, hasPending: true)));
@@ -58,21 +80,27 @@ class PendingEventCookieSubscriberTest extends TestCase
 
     public function testActsOnRoutesThatExplicitlyDisableTheCache(): void
     {
-        // die eigenen endpunkte setzen _httpCache auf false - das ist keine cachebare route
-        $request = $this->request();
+        $request = $this->request(analytics: true);
         $request->attributes->set(PlatformRequest::ATTRIBUTE_HTTP_CACHE, false);
 
         static::assertNotNull($this->findCookie($this->dispatch($request, hasPending: true)));
     }
 
+    public function testIgnoresNonStorefrontRequests(): void
+    {
+        $request = $this->request(analytics: true);
+        $request->attributes->set(PlatformRequest::ATTRIBUTE_ROUTE_SCOPE, ['api']);
+
+        static::assertNull($this->findCookie($this->dispatch($request, hasPending: true)));
+    }
+
     public function testIgnoresSubRequests(): void
     {
-        $subscriber = new PendingEventCookieSubscriber($this->store(true));
         $response = new Response();
 
-        $subscriber->onResponse(new ResponseEvent(
+        $this->subscriber(true)->onResponse(new ResponseEvent(
             $this->createMock(HttpKernelInterface::class),
-            $this->request(),
+            $this->request(analytics: true),
             HttpKernelInterface::SUB_REQUEST,
             $response,
         ));
@@ -80,12 +108,14 @@ class PendingEventCookieSubscriberTest extends TestCase
         static::assertNull($this->findCookie($response));
     }
 
-    private function dispatch(Request $request, bool $hasPending): Response
+    /**
+     * @param array<string, mixed> $config
+     */
+    private function dispatch(Request $request, bool $hasPending, array $config = []): Response
     {
-        $subscriber = new PendingEventCookieSubscriber($this->store($hasPending));
         $response = new Response();
 
-        $subscriber->onResponse(new ResponseEvent(
+        $this->subscriber($hasPending, $config)->onResponse(new ResponseEvent(
             $this->createMock(HttpKernelInterface::class),
             $request,
             HttpKernelInterface::MAIN_REQUEST,
@@ -95,17 +125,26 @@ class PendingEventCookieSubscriberTest extends TestCase
         return $response;
     }
 
-    private function store(bool $hasPending): PendingEventStore
+    /**
+     * @param array<string, mixed> $config
+     */
+    private function subscriber(bool $hasPending, array $config = []): PendingEventCookieSubscriber
     {
         $store = $this->createMock(PendingEventStore::class);
         $store->method('hasPending')->willReturn($hasPending);
 
-        return $store;
+        return new PendingEventCookieSubscriber($store, new ConsentService($this->configService($config)));
     }
 
-    private function request(): Request
+    private function request(bool $analytics): Request
     {
-        return Request::create('https://shop.example/account');
+        $request = Request::create('https://shop.example/account');
+        $request->attributes->set(PlatformRequest::ATTRIBUTE_ROUTE_SCOPE, ['storefront']);
+        if ($analytics) {
+            $request->cookies->set(ConsentService::COOKIE_ANALYTICS, '1');
+        }
+
+        return $request;
     }
 
     private function findCookie(Response $response): ?Cookie

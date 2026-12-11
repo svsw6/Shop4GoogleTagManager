@@ -5,6 +5,7 @@ namespace Shop4GoogleTagManager\Tests\Struct;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Shop4GoogleTagManager\Struct\PluginConfig;
+use Shop4GoogleTagManager\Tests\Support\PluginConfigFactory;
 
 class PluginConfigTest extends TestCase
 {
@@ -38,7 +39,6 @@ class PluginConfigTest extends TestCase
     public static function consentManagedProvider(): array
     {
         return [
-            // nur "keine cookies" ist ungated; shopware-banner und externer cmp gaten beide
             'shopware-banner' => ['shopware', true],
             'externer cmp' => ['cmp', true],
             'keine cookies' => ['none', false],
@@ -77,17 +77,12 @@ class PluginConfigTest extends TestCase
      */
     public static function advancedConsentProvider(): array
     {
-        // [consentSource, consentMode, advancedConsentMode, isAdvanced, autoLoadsContainer]
         return [
-            // advanced wirkt nur bei verwalteter quelle + aktivem consent mode v2
             'shopware advanced wirksam' => ['shopware', true, true, true, true],
-            // consent mode an, advanced aus -> container erst nach einwilligung
             'shopware ohne advanced blockiert' => ['shopware', true, false, false, false],
-            // ohne consent mode fehlen die denied-signale -> advanced unwirksam, container blockiert
-            'shopware advanced ohne consent mode' => ['shopware', false, true, false, false],
-            // auch der externe cmp kann advanced fahren
+            'shopware advanced ignores consent mode switch' => ['shopware', false, true, true, true],
+            'cmp advanced without consent mode' => ['cmp', false, true, false, false],
             'cmp advanced wirksam' => ['cmp', true, true, true, true],
-            // keine cookies -> container laedt ohnehin sofort, advanced ist gegenstandslos
             'keine cookies laedt sofort' => ['none', true, true, false, true],
         ];
     }
@@ -112,7 +107,9 @@ class PluginConfigTest extends TestCase
     {
         return [
             'verwaltet + consent mode' => ['shopware', true, true],
-            'verwaltet ohne consent mode' => ['shopware', false, false],
+            'shopware ignores consent mode switch' => ['shopware', false, true],
+            'cmp with consent mode' => ['cmp', true, true],
+            'cmp without consent mode' => ['cmp', false, false],
             'keine cookies sendet nie signale' => ['none', true, false],
         ];
     }
@@ -135,6 +132,63 @@ class PluginConfigTest extends TestCase
 
         static::assertFalse($this->createConfig(true, 'GTM-ABC123', enhancedConversions: 'email')->enhancedConversionsFull());
         static::assertTrue($this->createConfig(true, 'GTM-ABC123', enhancedConversions: 'full')->enhancedConversionsFull());
+    }
+
+    public function testUsesMarketingConsentForRemarketingOrEnhancedConversions(): void
+    {
+        static::assertFalse(PluginConfigFactory::create()->usesMarketingConsent());
+        static::assertTrue(PluginConfigFactory::create(['remarketing' => true])->usesMarketingConsent());
+        static::assertTrue(PluginConfigFactory::create(['enhancedConversions' => 'email'])->usesMarketingConsent());
+    }
+
+    public function testHasUserDataForAnyOfTheIdentifyingFeatures(): void
+    {
+        $none = ['customerTracking' => false, 'userIdTracking' => false, 'enhancedConversions' => 'off'];
+
+        static::assertFalse(PluginConfigFactory::create($none)->hasUserData());
+        static::assertTrue(PluginConfigFactory::create([...$none, 'customerTracking' => true])->hasUserData());
+        static::assertTrue(PluginConfigFactory::create([...$none, 'userIdTracking' => true])->hasUserData());
+        static::assertTrue(PluginConfigFactory::create([...$none, 'enhancedConversions' => 'full'])->hasUserData());
+    }
+
+    public function testTracksEventsNeedsOperationalPluginAndDataLayer(): void
+    {
+        static::assertTrue(PluginConfigFactory::create()->tracksEvents());
+        static::assertFalse(PluginConfigFactory::create(['dataLayerEnabled' => false])->tracksEvents());
+        static::assertFalse(PluginConfigFactory::create(['active' => false])->tracksEvents());
+        static::assertFalse(PluginConfigFactory::create(['containerId' => ''])->tracksEvents());
+    }
+
+    public function testMeasurementProtocolNeedsIdAndSecretOnAnOperationalPlugin(): void
+    {
+        $ready = ['measurementId' => 'G-ABCD1234', 'apiSecret' => 'secret-value'];
+
+        static::assertTrue(PluginConfigFactory::create($ready)->measurementProtocolReady());
+        static::assertFalse(PluginConfigFactory::create([...$ready, 'measurementId' => ''])->measurementProtocolReady());
+        static::assertFalse(PluginConfigFactory::create([...$ready, 'apiSecret' => ''])->measurementProtocolReady());
+        static::assertFalse(PluginConfigFactory::create([...$ready, 'active' => false])->measurementProtocolReady());
+    }
+
+    public function testServerSideFeaturesNeedTheirOwnSwitchAndAReadyMeasurementProtocol(): void
+    {
+        $ready = ['measurementId' => 'G-ABCD1234', 'apiSecret' => 'secret-value'];
+
+        $off = PluginConfigFactory::create($ready);
+        static::assertFalse($off->sendsServerSidePurchase());
+        static::assertFalse($off->sendsRefunds());
+
+        $on = PluginConfigFactory::create([...$ready, 'serverSidePurchase' => true, 'trackRefunds' => true]);
+        static::assertTrue($on->sendsServerSidePurchase());
+        static::assertTrue($on->sendsRefunds());
+
+        $notReady = PluginConfigFactory::create(['serverSidePurchase' => true, 'trackRefunds' => true]);
+        static::assertFalse($notReady->sendsServerSidePurchase());
+        static::assertFalse($notReady->sendsRefunds());
+    }
+
+    public function testCookieLifetimeDefaultsToOneHundredEightyDays(): void
+    {
+        static::assertSame(180, PluginConfigFactory::create()->consentCookieLifetime);
     }
 
     public static function containerIdProvider(): array

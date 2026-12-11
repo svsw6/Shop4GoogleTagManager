@@ -1,5 +1,6 @@
 import './component/s4gtm-page-tabs';
 import './component/s4gtm-inherit-switch';
+import './component/s4gtm-inherit-field';
 import './page/s4gtm-settings-index';
 import './page/s4gtm-settings';
 import './page/s4gtm-events';

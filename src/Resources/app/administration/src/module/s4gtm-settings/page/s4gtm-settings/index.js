@@ -1,12 +1,12 @@
 import template from './s4gtm-settings.html.twig';
 import './s4gtm-settings.scss';
+import { SETTINGS_CARDS, CONTAINER_ID_PATTERN, MEASUREMENT_ID_PATTERN, API_SECRET_PATTERN } from '../../constant/settings-cards';
 
 const { Component, Mixin } = Shopware;
 
 const DOMAIN = 'Shop4GoogleTagManager.config';
 const PREFIX = `${DOMAIN}.`;
-const CONTAINER_ID_PATTERN = /^GTM-[A-Z0-9]{1,20}$/;
-const SERVER_CONTAINER_URL_PATTERN = /^https:\/\/[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+(:\d{1,5})?(\/[A-Za-z0-9._~-]+)*$/;
+const SNIPPET_ROOT = 's4gtm-settings.card';
 
 Component.register('s4gtm-settings', {
     template,
@@ -20,18 +20,19 @@ Component.register('s4gtm-settings', {
     data() {
         return {
             isLoading: false,
-            isSaveSuccessful: false,
             salesChannelId: null,
             globalConfig: this.getDefaults(),
             channelConfig: {},
-
             smartBarTarget: false,
-
             showConsentWarningModal: false,
         };
     },
 
     computed: {
+        cards() {
+            return SETTINGS_CARDS;
+        },
+
         hasParent() {
             return this.salesChannelId !== null;
         },
@@ -40,94 +41,23 @@ Component.register('s4gtm-settings', {
             return this.hasParent ? this.channelConfig : this.globalConfig;
         },
 
-        effectiveContainerId() {
-            const own = this.channelConfig.containerId;
-            if (this.hasParent && (own === undefined || own === null || own === '')) {
-                return this.globalConfig.containerId;
-            }
-            return this.editConfig.containerId;
-        },
+        conditions() {
+            const serverFeatureActive = this.effective('serverSidePurchase') === true || this.effective('trackRefunds') === true;
 
-        effective() {
-            return (key) => {
-                const own = this.channelConfig[key];
-                if (this.hasParent && (own === undefined || own === null)) {
-                    return this.globalConfig[key];
-                }
-                return this.editConfig[key];
+            return {
+                notOperational: this.effective('active') === true && !CONTAINER_ID_PATTERN.test(this.effective('containerId')),
+                consentManaged: this.effective('consentSource') !== 'none',
+                consentUnmanaged: this.effective('consentSource') === 'none',
+                externalCmpActive: this.effective('consentSource') === 'cmp',
+                advancedConsentActive: this.effective('consentSource') !== 'none' && this.effective('advancedConsentMode') === true,
+                enhancedConversionsActive: this.effective('enhancedConversions') !== 'off',
+                serverMeasurementIdMissing: serverFeatureActive && !MEASUREMENT_ID_PATTERN.test(this.effective('measurementId')),
+                serverApiSecretMissing: serverFeatureActive && !API_SECRET_PATTERN.test(this.effective('apiSecret')),
             };
         },
 
-        consentSourceOptions() {
-            return [
-                { value: 'shopware', label: this.$tc('s4gtm-settings.card.consent.consentSourceShopware') },
-                { value: 'cmp', label: this.$tc('s4gtm-settings.card.consent.consentSourceCmp') },
-                { value: 'none', label: this.$tc('s4gtm-settings.card.consent.consentSourceNone') },
-            ];
-        },
-
-        tagPositionOptions() {
-            return [
-                { value: 'head', label: this.$tc('s4gtm-settings.card.base.tagPositionHead') },
-                { value: 'body', label: this.$tc('s4gtm-settings.card.base.tagPositionBody') },
-            ];
-        },
-
-        enhancedConversionsOptions() {
-            return [
-                { value: 'off', label: this.$tc('s4gtm-settings.card.advanced.enhancedConversionsOff') },
-                { value: 'email', label: this.$tc('s4gtm-settings.card.advanced.enhancedConversionsEmail') },
-                { value: 'full', label: this.$tc('s4gtm-settings.card.advanced.enhancedConversionsFull') },
-            ];
-        },
-
-        consentUnmanaged() {
-            return this.effective('consentSource') === 'none';
-        },
-
-        advancedConsentActive() {
-            return this.effective('consentSource') !== 'none'
-                && this.effective('consentMode') === true
-                && this.effective('advancedConsentMode') === true;
-        },
-
-        externalCmpBridgeActive() {
-            return this.effective('consentSource') === 'cmp';
-        },
-
-        enhancedConversionsActive() {
-            return this.effective('enhancedConversions') !== 'off';
-        },
-
-        containerIdError() {
-            const value = this.effectiveContainerId;
-            if (!value || CONTAINER_ID_PATTERN.test(value)) {
-                return null;
-            }
-
-            return { detail: this.$tc('s4gtm-settings.card.base.containerIdInvalid') };
-        },
-
-        effectiveServerContainerUrl() {
-            const own = this.channelConfig.serverContainerUrl;
-            if (this.hasParent && (own === undefined || own === null || own === '')) {
-                return this.globalConfig.serverContainerUrl;
-            }
-            return this.editConfig.serverContainerUrl;
-        },
-
-        serverContainerUrlError() {
-            const value = this.effectiveServerContainerUrl;
-            if (!value || SERVER_CONTAINER_URL_PATTERN.test(value)) {
-                return null;
-            }
-
-            return { detail: this.$tc('s4gtm-settings.card.base.serverContainerUrlInvalid') };
-        },
-
-        notOperational() {
-            return this.effective('active') === true
-                && !CONTAINER_ID_PATTERN.test(this.effectiveContainerId || '');
+        hasInvalidField() {
+            return this.cards.some((card) => card.fields.some((field) => this.fieldError(card, field) !== null));
         },
     },
 
@@ -151,6 +81,7 @@ Component.register('s4gtm-settings', {
                 consentMode: true,
                 advancedConsentMode: false,
                 consentWaitForUpdate: 500,
+                consentCookieLifetime: 180,
                 dataLayerEnabled: true,
                 enhancedEcommerce: true,
                 checkoutTracking: true,
@@ -158,12 +89,58 @@ Component.register('s4gtm-settings', {
                 userIdTracking: false,
                 customerTracking: true,
                 enhancedConversions: 'off',
-                eagerCheckoutLoad: false,
+                measurementId: '',
+                apiSecret: '',
+                serverSidePurchase: false,
+                trackRefunds: false,
                 trackContactForm: false,
                 trackNewsletter: true,
                 trackCustomForms: false,
                 anonymizeSearchTerm: false,
             };
+        },
+
+        effective(key) {
+            const own = this.channelConfig[key];
+            const inherits = this.hasParent && (own === undefined || own === null || own === '');
+
+            return inherits ? this.globalConfig[key] : this.editConfig[key];
+        },
+
+        visibleFields(card) {
+            return card.fields.filter((field) => field.when === undefined || this.conditions[field.when]);
+        },
+
+        visibleBanners(card) {
+            return card.banners.filter((banner) => this.conditions[banner.when]);
+        },
+
+        snippet(card, name) {
+            return this.$t(`${SNIPPET_ROOT}.${card.name}.${name}`);
+        },
+
+        fieldLabel(card, field) {
+            return this.snippet(card, field.snippet || field.key);
+        },
+
+        fieldHelp(card, field) {
+            return this.snippet(card, `${field.snippet || field.key}Help`);
+        },
+
+        fieldOptions(card, field) {
+            return (field.options || []).map((option) => ({
+                value: option.value,
+                label: this.snippet(card, option.snippet),
+            }));
+        },
+
+        fieldError(card, field) {
+            const value = this.effective(field.key);
+            if (field.pattern === undefined || !value || field.pattern.test(value)) {
+                return null;
+            }
+
+            return { detail: this.snippet(card, `${field.key}Invalid`) };
         },
 
         async loadConfig() {
@@ -181,11 +158,11 @@ Component.register('s4gtm-settings', {
         },
 
         stripPrefix(values) {
-            const out = {};
+            const stripped = {};
             Object.keys(values).forEach((fullKey) => {
-                out[fullKey.replace(PREFIX, '')] = values[fullKey];
+                stripped[fullKey.replace(PREFIX, '')] = values[fullKey];
             });
-            return out;
+            return stripped;
         },
 
         onSalesChannelChanged(salesChannelId) {
@@ -194,14 +171,12 @@ Component.register('s4gtm-settings', {
         },
 
         onSave() {
-            if (this.containerIdError !== null || this.serverContainerUrlError !== null) {
-                this.createNotificationError({
-                    message: this.$tc('s4gtm-settings.general.saveBlocked'),
-                });
+            if (this.hasInvalidField) {
+                this.createNotificationError({ message: this.$t('s4gtm-settings.general.saveBlocked') });
                 return;
             }
 
-            if (this.consentUnmanaged) {
+            if (this.conditions.consentUnmanaged) {
                 this.showConsentWarningModal = true;
                 return;
             }
@@ -213,46 +188,30 @@ Component.register('s4gtm-settings', {
             this.performSave();
         },
 
-        onCancelConsentWarning() {
-            this.showConsentWarningModal = false;
-        },
-
         onConsentModalChange(isOpen) {
             this.showConsentWarningModal = isOpen;
         },
 
-        performSave() {
-            this.isLoading = true;
-            this.isSaveSuccessful = false;
-
-            const source = this.editConfig;
+        buildPayload() {
             const payload = {};
             Object.keys(this.getDefaults()).forEach((key) => {
-                const value = source[key];
-                payload[PREFIX + key] = (this.hasParent && value === undefined) ? null : value;
+                const value = this.editConfig[key];
+                payload[PREFIX + key] = this.hasParent && value === undefined ? null : value;
             });
-
-            return this.systemConfigApiService
-                .saveValues(payload, this.salesChannelId)
-                .then(() => {
-                    this.isSaveSuccessful = true;
-                    this.createNotificationSuccess({
-                        message: this.$tc('s4gtm-settings.general.saveSuccess'),
-                    });
-                    return this.loadConfig();
-                })
-                .catch(() => {
-                    this.createNotificationError({
-                        message: this.$tc('s4gtm-settings.general.saveError'),
-                    });
-                })
-                .finally(() => {
-                    this.isLoading = false;
-                });
+            return payload;
         },
 
-        onSaveFinish() {
-            this.isSaveSuccessful = false;
+        async performSave() {
+            this.isLoading = true;
+            try {
+                await this.systemConfigApiService.saveValues(this.buildPayload(), this.salesChannelId);
+                this.createNotificationSuccess({ message: this.$t('s4gtm-settings.general.saveSuccess') });
+                await this.loadConfig();
+            } catch (error) {
+                this.createNotificationError({ message: this.$t('s4gtm-settings.general.saveError') });
+            } finally {
+                this.isLoading = false;
+            }
         },
     },
 });

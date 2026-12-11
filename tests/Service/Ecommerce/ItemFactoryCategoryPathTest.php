@@ -10,10 +10,6 @@ use Shopware\Core\Checkout\Cart\Tax\Struct\TaxRuleCollection;
 use Shopware\Core\Content\Category\CategoryEntity;
 use Shopware\Core\Content\Product\SalesChannel\SalesChannelProductEntity;
 
-/**
- * GA4 erwartet den Kategoriepfad von grob nach fein. Shopware liefert den Breadcrumb
- * inklusive des Verkaufskanal-Einstiegs, der im Shop gar nicht sichtbar ist.
- */
 class ItemFactoryCategoryPathTest extends TestCase
 {
     private const ROOT_ID = '01900000000000000000000000000000';
@@ -29,7 +25,6 @@ class ItemFactoryCategoryPathTest extends TestCase
 
         $item = (new ItemFactory())->fromProduct($product, 1, null, self::ROOT_ID);
 
-        // der einstieg des verkaufskanals gehoert nicht in den pfad
         static::assertSame('Lebensmittel', $item['item_category']);
         static::assertSame('Backwaren', $item['item_category2']);
         static::assertSame('Brot', $item['item_category3']);
@@ -65,7 +60,6 @@ class ItemFactoryCategoryPathTest extends TestCase
 
         static::assertSame('Eins', $item['item_category']);
         static::assertSame('Fuenf', $item['item_category5']);
-        // GA4 kennt nur fuenf ebenen
         static::assertArrayNotHasKey('item_category6', $item);
     }
 
@@ -97,8 +91,6 @@ class ItemFactoryCategoryPathTest extends TestCase
             $category = new CategoryEntity();
             $category->setId(array_key_last($breadcrumb));
             $category->setName($breadcrumb[array_key_last($breadcrumb)]);
-            // der breadcrumb ist ein uebersetztes feld - die DAL fuellt translated,
-            // getPlainBreadcrumb() liest ausschliesslich von dort
             $category->setTranslated(['breadcrumb' => $breadcrumb]);
         }
 

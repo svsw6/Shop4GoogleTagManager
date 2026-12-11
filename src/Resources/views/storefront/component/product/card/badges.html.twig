@@ -1,6 +1,6 @@
-{% sw_extends '@Storefront/storefront/component/product/card/box-standard.html.twig' %}
+{% sw_extends '@Storefront/storefront/component/product/card/badges.html.twig' %}
 
-{% block component_product_box %}
+{% block component_product_badges %}
     {{ parent() }}
 
     {% if s4gtmConfig is defined and s4gtmConfig.operational and s4gtmConfig.dataLayerEnabled

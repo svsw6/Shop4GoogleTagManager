@@ -13,7 +13,6 @@ class ConfigServiceTest extends TestCase
     public function testReturnsDefaultsWhenNothingConfigured(): void
     {
         $systemConfig = $this->createMock(SystemConfigService::class);
-        // alle bool-werte unkonfiguriert -> null, getString -> leer
         $systemConfig->method('get')->willReturn(null);
         $systemConfig->method('getString')->willReturn('');
 
@@ -23,15 +22,15 @@ class ConfigServiceTest extends TestCase
         static::assertSame('', $config->containerId);
         static::assertFalse($config->debug);
         static::assertTrue($config->consentMode);
-        // neues consent-modell: quelle/position/enhanced-conversions als enum-defaults
         static::assertSame('shopware', $config->consentSource);
         static::assertSame('head', $config->tagPosition);
         static::assertSame('off', $config->enhancedConversions);
-        // checkout-sofort-laden ist opt-in
-        static::assertFalse($config->eagerCheckoutLoad);
-        // consent-wartezeit default
+        static::assertSame(180, $config->consentCookieLifetime);
+        static::assertSame('', $config->measurementId);
+        static::assertSame('', $config->apiSecret);
+        static::assertFalse($config->serverSidePurchase);
+        static::assertFalse($config->trackRefunds);
         static::assertSame(500, $config->consentWaitForUpdate);
-        // werbebezogene cookies sind standardmaessig verfuegbar (opt-in, feuert nur nach consent)
         static::assertTrue($config->remarketing);
     }
 
@@ -61,17 +60,13 @@ class ConfigServiceTest extends TestCase
         static::assertTrue($config->active);
         static::assertTrue($config->debug);
         static::assertTrue($config->remarketing);
-        // container-id wird getrimmt
         static::assertSame('GTM-ABC123', $config->containerId);
-        // server-container-url wird getrimmt und der abschliessende slash entfernt
         static::assertSame('https://gtm.example.com', $config->serverContainerUrl);
         static::assertSame('https://gtm.example.com', $config->gtmOrigin());
     }
 
     public function testInvalidServerContainerUrlIsDiscarded(): void
     {
-        // eine kaputte adresse wuerde den container-load ins leere laufen lassen -
-        // dann lieber zurueck auf google als still gar kein tracking
         $systemConfig = $this->createMock(SystemConfigService::class);
         $systemConfig->method('get')->willReturn(null);
         $systemConfig->method('getString')->willReturnCallback(static fn (string $key): string => match ($key) {
@@ -86,10 +81,6 @@ class ConfigServiceTest extends TestCase
         static::assertFalse($config->usesServerContainer());
     }
 
-    /**
-     * defense in depth: nur ein wohlgeformter container landet in der ausgabe – ein nicht
-     * passender (z.b. injizierter) wert wird serverseitig zu '' verworfen (-> nicht operational).
-     */
     #[DataProvider('containerIdProvider')]
     public function testContainerIdIsNormalizedDefensively(string $stored, string $expected): void
     {
@@ -149,6 +140,79 @@ class ConfigServiceTest extends TestCase
         ];
     }
 
+    #[DataProvider('cookieLifetimeProvider')]
+    public function testCookieLifetimeIsReadAndClamped(mixed $stored, int $expected): void
+    {
+        $systemConfig = $this->createMock(SystemConfigService::class);
+        $systemConfig->method('get')->willReturnCallback(
+            static fn (string $key) => $key === 'Shop4GoogleTagManager.config.consentCookieLifetime' ? $stored : null,
+        );
+        $systemConfig->method('getString')->willReturn('');
+
+        $config = (new ConfigService($systemConfig, new PayloadValidator()))->getConfig('sc');
+
+        static::assertSame($expected, $config->consentCookieLifetime);
+    }
+
+    /**
+     * @return array<string, array{0: mixed, 1: int}>
+     */
+    public static function cookieLifetimeProvider(): array
+    {
+        return [
+            'default for null' => [null, 180],
+            'valid value' => [30, 30],
+            'zero raised to minimum' => [0, 1],
+            'above maximum clamped' => [9999, 395],
+            'numeric string' => ['365', 365],
+            'not numeric falls back to default' => ['abc', 180],
+        ];
+    }
+
+    #[DataProvider('measurementProtocolFieldProvider')]
+    public function testMeasurementProtocolFieldsAreValidatedByPattern(string $key, string $stored, string $expected): void
+    {
+        $systemConfig = $this->createMock(SystemConfigService::class);
+        $systemConfig->method('get')->willReturn(null);
+        $systemConfig->method('getString')->willReturnCallback(
+            static fn (string $requested): string => $requested === 'Shop4GoogleTagManager.config.' . $key ? $stored : '',
+        );
+
+        $config = (new ConfigService($systemConfig, new PayloadValidator()))->getConfig('sc');
+
+        static::assertSame($expected, $config->$key);
+    }
+
+    /**
+     * @return array<string, array{0: string, 1: string, 2: string}>
+     */
+    public static function measurementProtocolFieldProvider(): array
+    {
+        return [
+            'measurement id valid' => ['measurementId', ' G-ABCD1234 ', 'G-ABCD1234'],
+            'measurement id wrong prefix' => ['measurementId', 'UA-123456', ''],
+            'measurement id lowercase' => ['measurementId', 'g-abcd1234', ''],
+            'api secret valid' => ['apiSecret', 'abc_DEF-1234', 'abc_DEF-1234'],
+            'api secret too short' => ['apiSecret', 'short', ''],
+            'api secret with illegal character' => ['apiSecret', "abcdefgh\"<script>", ''],
+        ];
+    }
+
+    public function testServerSideSwitchesAreReadAsBooleans(): void
+    {
+        $systemConfig = $this->createMock(SystemConfigService::class);
+        $systemConfig->method('get')->willReturnCallback(static fn (string $key) => match ($key) {
+            'Shop4GoogleTagManager.config.serverSidePurchase', 'Shop4GoogleTagManager.config.trackRefunds' => true,
+            default => null,
+        });
+        $systemConfig->method('getString')->willReturn('');
+
+        $config = (new ConfigService($systemConfig, new PayloadValidator()))->getConfig('sc');
+
+        static::assertTrue($config->serverSidePurchase);
+        static::assertTrue($config->trackRefunds);
+    }
+
     public function testStandardEventOverrideAcceptsValidValues(): void
     {
         $service = $this->configServiceWithOverride([
@@ -164,7 +228,6 @@ class ConfigServiceTest extends TestCase
 
     public function testStandardEventOverrideRejectsInvalidGa4Name(): void
     {
-        // ungueltiger name (leerzeichen/sonderzeichen) -> verworfen, faellt auf '' zurueck
         $service = $this->configServiceWithOverride([
             'ga4Event' => 'view promotion!',
             'payload' => [],
@@ -179,10 +242,10 @@ class ConfigServiceTest extends TestCase
             'ga4Event' => '',
             'payload' => [
                 'valid' => 'ok',
-                'event' => 'darf-nicht',           // reserviert -> raus
-                'ecommerce' => ['x' => 1],         // reserviert -> raus
-                'bad key!' => 'x',                 // ungueltiger schluessel -> raus
-                'tooDeep' => ['a' => ['b' => ['c' => 1]]], // zu tief -> raus
+                'event' => 'darf-nicht',
+                'ecommerce' => ['x' => 1],
+                'bad key!' => 'x',
+                'tooDeep' => ['a' => ['b' => ['c' => 1]]],
             ],
         ]);
 

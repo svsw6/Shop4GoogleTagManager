@@ -2,7 +2,9 @@
 
 namespace Shop4GoogleTagManager\Subscriber;
 
+use Shop4GoogleTagManager\Service\ConsentService;
 use Shop4GoogleTagManager\Service\PendingEventStore;
+use Shop4GoogleTagManager\Service\StorefrontRequest;
 use Shopware\Core\PlatformRequest;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Symfony\Component\HttpFoundation\Cookie;
@@ -14,6 +16,7 @@ class PendingEventCookieSubscriber implements EventSubscriberInterface
 {
     public function __construct(
         private readonly PendingEventStore $pendingEventStore,
+        private readonly ConsentService $consentService,
     ) {
     }
 
@@ -26,40 +29,34 @@ class PendingEventCookieSubscriber implements EventSubscriberInterface
 
     public function onResponse(ResponseEvent $event): void
     {
-        if (!$event->isMainRequest()) {
-            return;
-        }
-
         $request = $event->getRequest();
-        if ($this->isCacheable($request)) {
+        if (!$event->isMainRequest() || !StorefrontRequest::isStorefront($request) || StorefrontRequest::isCacheable($request)) {
             return;
         }
 
-        $hasPending = $this->pendingEventStore->hasPending();
-        $flagSet = $request->cookies->get(PendingEventStore::FLAG_COOKIE) === '1';
+        $shouldFlag = $this->pendingEventStore->hasPending() && $this->mayStoreFlag($request);
+        $isFlagged = $request->cookies->get(PendingEventStore::FLAG_COOKIE) === '1';
 
-        if ($hasPending === $flagSet) {
+        if ($shouldFlag === $isFlagged) {
             return;
         }
 
-        $event->getResponse()->headers->setCookie(
-            $this->cookie($request, $hasPending ? '1' : '', $hasPending ? 0 : 1),
-        );
+        $event->getResponse()->headers->setCookie($this->cookie($request, $shouldFlag));
     }
 
-    private function isCacheable(Request $request): bool
+    private function mayStoreFlag(Request $request): bool
     {
-        $cache = $request->attributes->get(PlatformRequest::ATTRIBUTE_HTTP_CACHE);
+        $salesChannelId = $request->attributes->get(PlatformRequest::ATTRIBUTE_SALES_CHANNEL_ID);
 
-        return $cache !== null && $cache !== false;
+        return $this->consentService->isAnalyticsGranted($request, \is_string($salesChannelId) ? $salesChannelId : null);
     }
 
-    private function cookie(Request $request, string $value, int $expire): Cookie
+    private function cookie(Request $request, bool $flagged): Cookie
     {
         return new Cookie(
             PendingEventStore::FLAG_COOKIE,
-            $value,
-            $expire,
+            $flagged ? '1' : '',
+            $flagged ? 0 : 1,
             '/',
             null,
             $request->isSecure(),
