@@ -43,7 +43,7 @@ class ProductDataBuilder
         $rootCategoryId = $this->rootCategoryId($context);
 
         $items = [];
-        foreach (array_values($products) as $offset => $product) {
+        foreach ($products as $offset => $product) {
             $item = $this->itemFactory->fromProduct($product, 1, $startIndex + $offset, $rootCategoryId);
             $item['item_list_id'] = $listId;
             $item['item_list_name'] = $listName;

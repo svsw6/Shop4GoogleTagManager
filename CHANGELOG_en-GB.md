@@ -1,3 +1,7 @@
+# 2.0.1 (28.12.2026)
+
+- Prepared for Shopware 6.8. The versions supported so far keep working.
+
 # 1.2.0 (11.12.2026)
 
 Now requires Shopware 6.7.3 or higher.

@@ -13,9 +13,9 @@ use Shop4GoogleTagManager\Service\MeasurementProtocol\OrderTrackingStore;
 use Shop4GoogleTagManager\Struct\DataLayerEvent;
 use Shop4GoogleTagManager\Tests\Support\BuildsConfigService;
 use Shop4GoogleTagManager\Tests\Support\BuildsContexts;
+use Shopware\Core\Checkout\Cart\Order\OrderConverter;
 use Shopware\Core\Checkout\Order\OrderEntity;
 use Shopware\Core\Framework\Context;
-use Shopware\Core\System\SalesChannel\Context\SalesChannelContextRestorer;
 
 class OrderEventSenderTest extends TestCase
 {
@@ -142,8 +142,8 @@ class OrderEventSenderTest extends TestCase
         $builder->method('buildPurchase')->willReturn(new DataLayerEvent('purchase'));
         $builder->method('buildRefund')->willReturn(new DataLayerEvent('refund'));
 
-        $restorer = $this->createMock(SalesChannelContextRestorer::class);
-        $restorer->method('restoreByOrder')->willReturn($this->salesChannelContext());
+        $orderConverter = $this->createMock(OrderConverter::class);
+        $orderConverter->method('assembleSalesChannelContext')->willReturn($this->salesChannelContext());
 
         $configService = $this->configService([
             'measurementId' => 'G-ABCD1234',
@@ -158,7 +158,7 @@ class OrderEventSenderTest extends TestCase
             $this->store,
             $builder,
             $this->client,
-            $restorer,
+            $orderConverter,
         );
     }
 

@@ -2,8 +2,6 @@ import './component/s4gtm-title';
 import './component/s4gtm-inherit-switch';
 import './component/s4gtm-inherit-field';
 import './page/s4gtm-settings';
-import deDE from './snippet/de-DE.json';
-import enGB from './snippet/en-GB.json';
 
 const { Module } = Shopware;
 
@@ -15,10 +13,6 @@ Module.register('s4gtm-settings', {
     color: '#1a73e8',
     icon: 'regular-cog',
 
-    snippets: {
-        'de-DE': deDE,
-        'en-GB': enGB,
-    },
 
     routes: {
         index: {

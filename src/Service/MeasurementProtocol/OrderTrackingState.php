@@ -61,7 +61,7 @@ final class OrderTrackingState
         return [
             'clientId' => $this->identity?->clientId,
             'sessionId' => $this->identity?->sessionId,
-            'adUserDataGranted' => $this->identity?->adUserDataGranted ?? false,
+            'adUserDataGranted' => $this->identity->adUserDataGranted ?? false,
             'purchaseTracked' => $this->purchaseTracked,
             'refundSent' => $this->refundSent,
         ];

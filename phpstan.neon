@@ -7,4 +7,4 @@ parameters:
     # derselbe autoloader-lookup wie in den tests: funktioniert im shopware-baum
     # (custom/plugins/...) genauso wie standalone nach "composer install"
     bootstrapFiles:
-        - tests/TestBootstrap.php
+        - tests/phpstan-bootstrap.php

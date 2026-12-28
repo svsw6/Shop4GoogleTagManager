@@ -38,7 +38,7 @@ final class CategoryPath
     public static function toItemFields(array $path): array
     {
         $fields = [];
-        foreach (array_values($path) as $level => $name) {
+        foreach ($path as $level => $name) {
             $fields[$level === 0 ? 'item_category' : 'item_category' . ($level + 1)] = $name;
         }
 

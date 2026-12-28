@@ -23,6 +23,10 @@ class OrderTrackingStore
         $criteria = new Criteria([$orderId]);
         $criteria->addAssociation('lineItems');
         $criteria->addAssociation('currency');
+        $criteria->addAssociation('orderCustomer');
+        $criteria->addAssociation('transactions');
+        $criteria->addAssociation('deliveries');
+        $criteria->addAssociation('primaryOrderDelivery');
 
         return $this->orderRepository->search($criteria, $context)->getEntities()->first();
     }

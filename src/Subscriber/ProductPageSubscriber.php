@@ -53,7 +53,7 @@ class ProductPageSubscriber extends AbstractGtmPageSubscriber
 
         $this->track($event, function (GtmPageExtension $extension, SalesChannelContext $context) use ($page): void {
             $listing = $this->findListing($page);
-            if ($listing === null || $listing->count() === 0 || !$this->isEventEnabled('view_item_list', $context)) {
+            if ($listing === null || $listing->getEntities()->count() === 0 || !$this->isEventEnabled('view_item_list', $context)) {
                 return;
             }
 
@@ -84,7 +84,7 @@ class ProductPageSubscriber extends AbstractGtmPageSubscriber
             }
 
             $listing = $page->getListing();
-            if ($listing->count() > 0 && $this->isEventEnabled('view_item_list', $context)) {
+            if ($listing->getEntities()->count() > 0 && $this->isEventEnabled('view_item_list', $context)) {
                 $extension->addEvent(
                     $this->productDataBuilder->buildSearchResults($this->visibleProducts($listing), $context, $this->listingOffset($listing)),
                 );
@@ -113,7 +113,10 @@ class ProductPageSubscriber extends AbstractGtmPageSubscriber
      */
     private function visibleProducts(ProductListingResult $listing): array
     {
-        return \array_slice(array_values($listing->getElements()), 0, self::MAX_LIST_ITEMS);
+        /** @var list<SalesChannelProductEntity> $products */
+        $products = array_values($listing->getEntities()->getElements());
+
+        return \array_slice($products, 0, self::MAX_LIST_ITEMS);
     }
 
     private function listingOffset(ProductListingResult $listing): int

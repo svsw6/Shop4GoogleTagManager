@@ -5,9 +5,9 @@ namespace Shop4GoogleTagManager\Service\MeasurementProtocol;
 use Shop4GoogleTagManager\Service\ConfigService;
 use Shop4GoogleTagManager\Service\Ecommerce\OrderDataBuilder;
 use Shop4GoogleTagManager\Struct\DataLayerEvent;
+use Shopware\Core\Checkout\Cart\Order\OrderConverter;
 use Shopware\Core\Checkout\Order\OrderEntity;
 use Shopware\Core\Framework\Context;
-use Shopware\Core\System\SalesChannel\Context\SalesChannelContextRestorer;
 
 class OrderEventSender
 {
@@ -16,7 +16,7 @@ class OrderEventSender
         private readonly OrderTrackingStore $trackingStore,
         private readonly OrderDataBuilder $orderDataBuilder,
         private readonly MeasurementProtocolClient $client,
-        private readonly SalesChannelContextRestorer $contextRestorer,
+        private readonly OrderConverter $orderConverter,
     ) {
     }
 
@@ -32,7 +32,7 @@ class OrderEventSender
             return;
         }
 
-        $salesChannelContext = $this->contextRestorer->restoreByOrder($orderId, $context);
+        $salesChannelContext = $this->orderConverter->assembleSalesChannelContext($order, $context);
         $event = $this->orderDataBuilder->buildPurchase($order, $salesChannelContext);
 
         if ($this->send($order, $state->identity, $event)) {
@@ -52,7 +52,7 @@ class OrderEventSender
             return;
         }
 
-        $salesChannelContext = $this->contextRestorer->restoreByOrder($orderId, $context);
+        $salesChannelContext = $this->orderConverter->assembleSalesChannelContext($order, $context);
         $event = $this->orderDataBuilder->buildRefund($order, $salesChannelContext);
 
         if ($this->send($order, $state->identity, $event)) {
