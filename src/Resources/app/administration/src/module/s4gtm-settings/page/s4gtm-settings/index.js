@@ -1,6 +1,6 @@
 import template from './s4gtm-settings.html.twig';
 import './s4gtm-settings.scss';
-import { SETTINGS_CARDS, CONTAINER_ID_PATTERN, MEASUREMENT_ID_PATTERN, API_SECRET_PATTERN } from '../../constant/settings-cards';
+import { SETTINGS_CARDS, EVENTS, CONTAINER_ID_PATTERN, MEASUREMENT_ID_PATTERN, API_SECRET_PATTERN } from '../../constant/settings-cards';
 
 const { Component, Mixin } = Shopware;
 
@@ -23,14 +23,13 @@ Component.register('s4gtm-settings', {
             salesChannelId: null,
             globalConfig: this.getDefaults(),
             channelConfig: {},
-            smartBarTarget: false,
             showConsentWarningModal: false,
         };
     },
 
     computed: {
         cards() {
-            return SETTINGS_CARDS;
+            return SETTINGS_CARDS.filter((card) => card.when === undefined || this.conditions[card.when]);
         },
 
         hasParent() {
@@ -46,6 +45,7 @@ Component.register('s4gtm-settings', {
 
             return {
                 notOperational: this.effective('active') === true && !CONTAINER_ID_PATTERN.test(this.effective('containerId')),
+                dataLayerActive: this.effective('dataLayerEnabled') === true,
                 consentManaged: this.effective('consentSource') !== 'none',
                 consentUnmanaged: this.effective('consentSource') === 'none',
                 externalCmpActive: this.effective('consentSource') === 'cmp',
@@ -65,10 +65,6 @@ Component.register('s4gtm-settings', {
         this.loadConfig();
     },
 
-    mounted() {
-        this.smartBarTarget = true;
-    },
-
     methods: {
         getDefaults() {
             return {
@@ -83,8 +79,6 @@ Component.register('s4gtm-settings', {
                 consentWaitForUpdate: 500,
                 consentCookieLifetime: 180,
                 dataLayerEnabled: true,
-                enhancedEcommerce: true,
-                checkoutTracking: true,
                 remarketing: true,
                 userIdTracking: false,
                 customerTracking: true,
@@ -97,6 +91,7 @@ Component.register('s4gtm-settings', {
                 trackNewsletter: true,
                 trackCustomForms: false,
                 anonymizeSearchTerm: false,
+                ...Object.fromEntries(EVENTS.map((event) => [`std.${event}`, true])),
             };
         },
 
@@ -124,7 +119,8 @@ Component.register('s4gtm-settings', {
         },
 
         fieldHelp(card, field) {
-            return this.snippet(card, `${field.snippet || field.key}Help`);
+            const name = `${field.snippet || field.key}Help`;
+            return this.$te(`${SNIPPET_ROOT}.${card.name}.${name}`) ? this.snippet(card, name) : '';
         },
 
         fieldOptions(card, field) {

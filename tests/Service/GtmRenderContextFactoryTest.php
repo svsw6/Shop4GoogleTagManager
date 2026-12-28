@@ -4,12 +4,10 @@ namespace Shop4GoogleTagManager\Tests\Service;
 
 use PHPUnit\Framework\TestCase;
 use Shop4GoogleTagManager\Service\ConsentService;
-use Shop4GoogleTagManager\Service\CustomEventService;
 use Shop4GoogleTagManager\Service\DataLayerService;
 use Shop4GoogleTagManager\Service\EnhancedConversionBuilder;
 use Shop4GoogleTagManager\Service\GtmRenderContextFactory;
 use Shop4GoogleTagManager\Service\PendingEventStore;
-use Shop4GoogleTagManager\Struct\DataLayerEvent;
 use Shop4GoogleTagManager\Subscriber\ProductPageSubscriber;
 use Shop4GoogleTagManager\Tests\Support\BuildsConfigService;
 use Shop4GoogleTagManager\Tests\Support\BuildsContexts;
@@ -101,20 +99,6 @@ class GtmRenderContextFactoryTest extends TestCase
         static::assertFalse($params['s4gtmHasPendingEvents']);
     }
 
-    public function testGlobalEventsAreSerializedAndSkippedForXhr(): void
-    {
-        $factory = $this->factory(globalEvents: [new DataLayerEvent('promo', ['a' => 1])]);
-
-        static::assertSame(
-            [['event' => 'promo', 'a' => 1]],
-            $factory->build($this->salesChannelContext(), $this->request())['s4gtmGlobalEvents'],
-        );
-
-        $xhr = $this->request();
-        $xhr->headers->set('X-Requested-With', 'XMLHttpRequest');
-        static::assertSame([], $factory->build($this->salesChannelContext(), $xhr)['s4gtmGlobalEvents']);
-    }
-
     public function testOnlyWellFormedCspNoncesAreExposed(): void
     {
         $valid = $this->request();
@@ -131,14 +115,10 @@ class GtmRenderContextFactoryTest extends TestCase
 
     /**
      * @param array<string, mixed> $config
-     * @param list<DataLayerEvent> $globalEvents
      */
-    private function factory(array $config = [], bool $hasPending = false, array $globalEvents = []): GtmRenderContextFactory
+    private function factory(array $config = [], bool $hasPending = false): GtmRenderContextFactory
     {
         $configService = $this->configService($config);
-
-        $customEvents = $this->createMock(CustomEventService::class);
-        $customEvents->method('getEventsForContext')->willReturn($globalEvents);
 
         $pending = $this->createMock(PendingEventStore::class);
         $pending->method('hasPending')->willReturn($hasPending);
@@ -147,7 +127,6 @@ class GtmRenderContextFactoryTest extends TestCase
             $configService,
             new ConsentService($configService),
             new DataLayerService($configService, new EnhancedConversionBuilder()),
-            $customEvents,
             $pending,
         );
     }

@@ -8,15 +8,24 @@ use Shopware\Core\System\SystemConfig\SystemConfigService;
 class ConfigService
 {
     private const PREFIX = 'Shop4GoogleTagManager.config.';
-    private const STD_EVENT_DEFAULT = true;
+
+    public const CLIENT_EVENTS = [
+        'add_to_cart',
+        'remove_from_cart',
+        'view_cart',
+        'view_item_list',
+        'select_item',
+        'add_to_wishlist',
+        'view_promotion',
+        'select_promotion',
+        'share',
+    ];
 
     public const DEFAULTS = [
         'active' => true,
         'debug' => false,
         'consentMode' => true,
         'dataLayerEnabled' => true,
-        'enhancedEcommerce' => true,
-        'checkoutTracking' => true,
         'remarketing' => true,
         'userIdTracking' => false,
         'customerTracking' => true,
@@ -52,58 +61,18 @@ class ConfigService
         'apiSecret' => PluginConfig::API_SECRET_PATTERN,
     ];
 
-    /** @var array<string, PluginConfig> */
-    private array $configCache = [];
-
-    /** @var array<string, array{ga4Event: string, payload: array<string, mixed>}> */
-    private array $overrideCache = [];
-
-    /** @var array<string, array<string, array{active: bool, ga4Event: string, payload: array<string, mixed>}>> */
-    private array $clientEventConfigCache = [];
-
     public function __construct(
         private readonly SystemConfigService $systemConfigService,
-        private readonly PayloadValidator $payloadValidator,
     ) {
     }
 
     public function getConfig(?string $salesChannelId = null): PluginConfig
-    {
-        return $this->configCache[$salesChannelId ?? ''] ??= $this->buildConfig($salesChannelId);
-    }
-
-    public function isStandardEventEnabled(string $event, ?string $salesChannelId = null): bool
-    {
-        return $this->getBool('std.' . $event, $salesChannelId, self::STD_EVENT_DEFAULT);
-    }
-
-    /**
-     * @return array{ga4Event: string, payload: array<string, mixed>}
-     */
-    public function getStandardEventOverride(string $event, ?string $salesChannelId = null): array
-    {
-        $cacheKey = ($salesChannelId ?? '') . '|' . $event;
-
-        return $this->overrideCache[$cacheKey] ??= $this->buildStandardEventOverride($event, $salesChannelId);
-    }
-
-    /**
-     * @return array<string, array{active: bool, ga4Event: string, payload: array<string, mixed>}>
-     */
-    public function getClientEventConfig(?string $salesChannelId = null): array
-    {
-        return $this->clientEventConfigCache[$salesChannelId ?? ''] ??= $this->buildClientEventConfig($salesChannelId);
-    }
-
-    private function buildConfig(?string $salesChannelId): PluginConfig
     {
         return new PluginConfig(
             active: $this->getBool('active', $salesChannelId),
             containerId: $this->getPatternString('containerId', $salesChannelId),
             debug: $this->getBool('debug', $salesChannelId),
             dataLayerEnabled: $this->getBool('dataLayerEnabled', $salesChannelId),
-            enhancedEcommerce: $this->getBool('enhancedEcommerce', $salesChannelId),
-            checkoutTracking: $this->getBool('checkoutTracking', $salesChannelId),
             remarketing: $this->getBool('remarketing', $salesChannelId),
             userIdTracking: $this->getBool('userIdTracking', $salesChannelId),
             customerTracking: $this->getBool('customerTracking', $salesChannelId),
@@ -126,54 +95,29 @@ class ConfigService
         );
     }
 
-    /**
-     * @return array{ga4Event: string, payload: array<string, mixed>}
-     */
-    private function buildStandardEventOverride(string $event, ?string $salesChannelId): array
+    public function isStandardEventEnabled(string $event, ?string $salesChannelId = null): bool
     {
-        $value = $this->systemConfigService->get(self::PREFIX . 'stdOverride.' . $event, $salesChannelId);
-
-        $ga4Event = is_array($value) ? trim((string) ($value['ga4Event'] ?? '')) : '';
-
-        return [
-            'ga4Event' => $this->payloadValidator->isValidGa4EventName($ga4Event) ? $ga4Event : '',
-            'payload' => $this->payloadValidator->sanitizePayload(
-                is_array($value) ? ($value['payload'] ?? []) : [],
-            ),
-        ];
+        return (bool) ($this->systemConfigService->get(self::PREFIX . 'std.' . $event, $salesChannelId) ?? true);
     }
 
-    /**
-     * @return array<string, array{active: bool, ga4Event: string, payload: array<string, mixed>}>
-     */
-    private function buildClientEventConfig(?string $salesChannelId): array
+    public function getClientEvents(?string $salesChannelId = null): array
     {
-        $config = [];
-        foreach (GtmEventCatalog::CLIENT_EVENTS as $event) {
-            $override = $this->getStandardEventOverride($event, $salesChannelId);
-            $config[$event] = [
-                'active' => $this->isStandardEventEnabled($event, $salesChannelId),
-                'ga4Event' => $override['ga4Event'] !== '' ? $override['ga4Event'] : $event,
-                'payload' => $override['payload'],
-            ];
+        $events = [];
+        foreach (self::CLIENT_EVENTS as $event) {
+            $events[$event] = $this->isStandardEventEnabled($event, $salesChannelId);
         }
 
-        return $config;
+        return $events;
     }
 
-    private function getBool(string $key, ?string $salesChannelId, ?bool $default = null): bool
+    private function getBool(string $key, ?string $salesChannelId): bool
     {
-        $value = $this->systemConfigService->get(self::PREFIX . $key, $salesChannelId);
-        if ($value !== null) {
-            return (bool) $value;
-        }
-
-        return $default ?? self::DEFAULTS[$key] ?? throw new \LogicException(sprintf('No default for config key "%s".', $key));
+        return (bool) ($this->systemConfigService->get(self::PREFIX . $key, $salesChannelId) ?? self::DEFAULTS[$key]);
     }
 
     private function getInt(string $key, ?string $salesChannelId): int
     {
-        $default = self::INT_DEFAULTS[$key] ?? throw new \LogicException(sprintf('No int default for config key "%s".', $key));
+        $default = self::INT_DEFAULTS[$key];
         [$min, $max] = self::INT_LIMITS[$key];
 
         $value = $this->systemConfigService->get(self::PREFIX . $key, $salesChannelId);
@@ -183,7 +127,7 @@ class ConfigService
 
     private function getEnum(string $key, ?string $salesChannelId): string
     {
-        [$allowed, $default] = self::ENUM_DEFAULTS[$key] ?? throw new \LogicException(sprintf('No enum default for config key "%s".', $key));
+        [$allowed, $default] = self::ENUM_DEFAULTS[$key];
 
         $value = $this->systemConfigService->get(self::PREFIX . $key, $salesChannelId);
 

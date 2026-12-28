@@ -10,7 +10,6 @@ use Shop4GoogleTagManager\Service\MeasurementProtocol\MeasurementProtocolClient;
 use Shop4GoogleTagManager\Service\MeasurementProtocol\OrderEventSender;
 use Shop4GoogleTagManager\Service\MeasurementProtocol\OrderTrackingState;
 use Shop4GoogleTagManager\Service\MeasurementProtocol\OrderTrackingStore;
-use Shop4GoogleTagManager\Service\StandardEventDecorator;
 use Shop4GoogleTagManager\Struct\DataLayerEvent;
 use Shop4GoogleTagManager\Tests\Support\BuildsConfigService;
 use Shop4GoogleTagManager\Tests\Support\BuildsContexts;
@@ -158,7 +157,6 @@ class OrderEventSenderTest extends TestCase
             $configService,
             $this->store,
             $builder,
-            new StandardEventDecorator($configService),
             $this->client,
             $restorer,
         );

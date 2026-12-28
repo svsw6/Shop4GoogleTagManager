@@ -19,7 +19,6 @@ Google Tag Manager integration for Shopware 6.7 with a complete GA4 Enhanced Eco
 - Customer events: `login`, `logout`, `sign_up`, `newsletter_signup`
 - Campaign and share events (`view_promotion`, `select_promotion`, `share`) via opt-in attributes on your own markup
 - Form events: `generate_lead` (contact form) and `form_submit` (CMS/plugin forms) – client-side, **without** transmitting form field contents
-- Custom **events** per page context, freely configurable and assignable to individual sales channels
 - Google Consent Mode v2 including `ad_storage`, `analytics_storage`, `ad_user_data`, `ad_personalization`
 - Returning visitors who have consented: the container starts in the page head, not only after the shop JavaScript has loaded
 - When consent is withdrawn, the Google cookies (`_ga*`, `_gid`, `_gcl_*`, `_gac_*`) are deleted
@@ -43,9 +42,7 @@ bin/build-storefront.sh
 
 ## Configuration
 
-Found in the Administration under **Settings → Extensions → Google Tag Manager**. The interface has two tabs: **Configuration** and **Events**.
-
-### "Configuration" tab
+Found in the Administration under **Settings → Extensions → Google Tag Manager**. All settings are on one page.
 
 The sales channel selector and the save button are in the top right of the header. Without a selection you edit the global configuration; with a channel selected, each field shows via an inheritance icon whether it inherits the global value or is overridden per channel (Shopware standard).
 
@@ -62,8 +59,6 @@ The sales channel selector and the save button are in the top right of the heade
 | Consent | Advanced Consent Mode | **Opt-in, legally contested.** Loads the container before consent with `denied` defaults, so that Google receives cookieless modelling pings on rejection. Only effective when consent signals are sent. Your own customer data stays blocked until analytics consent is given. **Default: off** |
 | Consent | Consent wait time (ms) | Only visible with Advanced Consent Mode. Milliseconds GTM waits for the consent update before the tags fire with the defaults. **Default: 500** |
 | Advanced | Data Layer | Enable dataLayer output |
-| Advanced | Enhanced Ecommerce | Product, list and search events |
-| Advanced | Checkout tracking | Cart, checkout and purchase events |
 | Advanced | Remarketing | Enable the advertising-related signals (`ad_storage`, `ad_user_data`, `ad_personalization`, `personalization_storage`) and show the marketing cookie in the banner; off = never raised |
 | Advanced | Enhanced Conversions | `Disabled` (default), `Email only` or `Full customer data`. Transmits SHA-256 hashes only and only after consent to the banner entry "Google Ads". Applies to logged-in customers and to guest orders on the order completion page |
 | Advanced | User ID tracking | Transmit a pseudonymous `user_id` (customer UUID) (only after analytics consent) – the **only** place where the stable person identifier is emitted |
@@ -76,12 +71,7 @@ The sales channel selector and the save button are in the top right of the heade
 | Forms | Newsletter | `newsletter_signup` after a confirmed sign-up; `method` is `double-opt-in` or `direct` |
 | Forms | Contact form | `generate_lead` when the contact form is submitted (without field contents) |
 | Forms | Custom forms | `form_submit` for CMS/plugin forms (without field contents; see "Form tracking") |
-
-### "Events" tab
-
-- **Standard events** can be enabled/disabled per event and given a different GA4 name as well as additional static dataLayer fields (payload). This also applies to the client-side events (`select_item`, `add_to_wishlist`, `view_promotion`, `select_promotion`, `share`, `add_to_cart`, `remove_from_cart`, `view_cart`).
-- **Custom events** are created freely: technical name, page context (`product`, `listing`, `search`, `cart`, `checkout`, `purchase`, `global`), GA4 event name, priority and static payload fields.
-- Each custom event can be assigned to one or more **sales channels** (multi-select). Without an assignment it applies to all channels. The dropdown lets you filter the list by sales channel.
+| Events | one switch per event | Sends the event or not. Applies wherever it occurs, for example `view_item_list` in categories, search and product sliders. Only visible when the data layer is active. **Default: on** |
 
 ## Importing the GTM container template
 
@@ -214,7 +204,7 @@ Only the GA4 fields `promotion_id`, `promotion_name`, `creative_name`, `creative
         data-s4gtm-share-item-id="SW-10001">Share</button>
 ```
 
-Both event groups can be disabled and renamed individually in the "Events" tab. Without the attributes in your markup nothing happens.
+Both event groups can be switched off individually in the "Events" card. Without the attributes in your markup nothing happens.
 
 ## Server-side tagging
 
@@ -305,23 +295,20 @@ To test with the Google Tag Assistant, open the storefront from the GTM preview 
 
 Architecture:
 
-- `Core/Content/GtmEvent` – DAL entity for custom events including many-to-many to sales channels
 - `Service` – configuration, consent, dataLayer and the `Ecommerce` builders (pure entity-to-`DataLayerEvent` mapping); `Service/MeasurementProtocol` sends purchases and refunds to Google Analytics from the server
 - `Message` – delayed reporting of a purchase through the message queue
 - `Controller` – `UserDataController` delivers the identifying user data and the queued events via non-cacheable endpoints (`/s4gtm/user-data`, `/s4gtm/pending-events`) so that neither ends up in the (cacheable) page HTML
 - `Subscriber` – attach the events to storefront pages (each subscriber encapsulated with error logging); `PendingEventCookieSubscriber` additionally keeps the `s4gtm-pending` cookie in sync with the session queue
 - `Struct` – value objects (`DataLayerEvent`, `PluginConfig`, `GtmPageExtension`)
-- `Resources/app/administration` – Vue module (one `sw-page` with tabs and `router-view`)
+- `Resources/app/administration` – Vue module (one settings page; the fields are defined in `constant/settings-cards.js`)
 - `Resources/app/storefront` – `plugin/gtm` only wires things together; `service` holds consent, container start, dataLayer and deduplication, `tracker` has one class per topic (cart, checkout, listing, slider, product, forms, promotions)
 
-The event catalog lives in `Service/GtmEventCatalog.php` and is mirrored in `Resources/app/administration/.../constant/event-catalog.js`; a PHPUnit parity test ensures both sources do not drift apart.
+The default values are in `Service/ConfigService.php` and in `getDefaults()` of the settings page. A PHPUnit test checks that both match.
 
 ### Security & hardening
 
-- **Custom event payload:** the static payload fields are validated server-side (`GtmEventValidationSubscriber`): restrictive key pattern, max. 30 fields, max. 3 nesting levels, only scalar values, reserved keys (`event`/`ecommerce`) forbidden. This also applies to direct admin API access, not just via the UI. The rules live centrally in the `PayloadValidator`.
-- **Standard event overrides:** a differing GA4 name and additional payload of the standard events are stored via the system config (no DAL pre-write hook). They therefore run through the same `PayloadValidator` **on read** (`ConfigService`): invalid GA4 names fall back to the original name, the payload is filtered (key pattern, size, depth, reserved keys). This gives defense-in-depth for both input paths.
 - **Analytics cookie (`s4gtm-analytics`):** the server-side gate of the `/s4gtm/user-data` endpoint reads this first-party cookie. It is client-settable – a user can thereby only bypass their **own** consent gate; only the data of the logged-in session customer is returned (no IDOR).
-- **ACL:** the `s4gtm_event` entity is accessible via the admin API. By default only administrators have write permission; the configuration and event pages are gated behind `system.system_config`. For granular roles the plugin ships its own privilege map **"GTM Custom Events"** (`addPrivilegeMappingEntry` in `Resources/app/administration/src/acl/index.js`) with the read/edit/create/delete roles. A role that should use the event page additionally needs `system.system_config`.
+- **Permissions:** the settings page requires the `system.system_config` privilege.
 
 ## Tests
 

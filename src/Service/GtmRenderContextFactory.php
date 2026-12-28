@@ -2,7 +2,6 @@
 
 namespace Shop4GoogleTagManager\Service;
 
-use Shop4GoogleTagManager\Struct\DataLayerEvent;
 use Shop4GoogleTagManager\Struct\PluginConfig;
 use Shop4GoogleTagManager\Subscriber\ProductPageSubscriber;
 use Shopware\Core\System\SalesChannel\SalesChannelContext;
@@ -17,7 +16,6 @@ class GtmRenderContextFactory
         private readonly ConfigService $configService,
         private readonly ConsentService $consentService,
         private readonly DataLayerService $dataLayerService,
-        private readonly CustomEventService $customEventService,
         private readonly PendingEventStore $pendingEventStore,
     ) {
     }
@@ -35,32 +33,13 @@ class GtmRenderContextFactory
             's4gtmConsentDefault' => $this->consentService->getDefaultConsentState($salesChannelId),
             's4gtmConsentMapping' => $this->consentService->getCookieConsentMapping($salesChannelId),
             's4gtmBaseDataLayer' => $this->dataLayerService->buildBaseDataLayer($context, $request->getLocale()),
-            's4gtmGlobalEvents' => $this->globalEvents($config, $context, $request),
-            's4gtmClientEvents' => $this->configService->getClientEventConfig($salesChannelId),
+            's4gtmClientEvents' => $this->configService->getClientEvents($salesChannelId),
             's4gtmCspNonce' => $this->cspNonce($request),
             's4gtmNavigationCategoryId' => $context->getSalesChannel()->getNavigationCategoryId(),
             's4gtmPendingCookie' => PendingEventStore::FLAG_COOKIE,
             's4gtmHasPendingEvents' => $this->hasPendingEvents($config, $request, $view),
             's4gtmListMaxItems' => ProductPageSubscriber::MAX_LIST_ITEMS,
         ];
-    }
-
-    /**
-     * @return list<array<string, mixed>>
-     */
-    private function globalEvents(PluginConfig $config, SalesChannelContext $context, Request $request): array
-    {
-        if (!$config->dataLayerEnabled || $request->isXmlHttpRequest()) {
-            return [];
-        }
-
-        $events = $this->customEventService->getEventsForContext(
-            GtmEventCatalog::CONTEXT_GLOBAL,
-            $context->getSalesChannelId(),
-            $context->getContext(),
-        );
-
-        return array_map(static fn (DataLayerEvent $event): array => $event->jsonSerialize(), $events);
     }
 
     private function hasPendingEvents(PluginConfig $config, Request $request, string $view): bool

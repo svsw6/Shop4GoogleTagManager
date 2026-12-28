@@ -10,8 +10,6 @@ class ItemFactory
 {
     use RoundsMonetaryValues;
 
-    public const MAX_CATEGORY_LEVELS = CategoryPath::MAX_LEVELS;
-
     /**
      * @return array<string, mixed>
      */

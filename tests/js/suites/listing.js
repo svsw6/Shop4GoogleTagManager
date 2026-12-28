@@ -27,10 +27,10 @@ function click(ctx, element) {
     element.dispatchEvent(new ctx.window.MouseEvent('click', { bubbles: true, cancelable: true }));
 }
 
-function openListing(html) {
+function openListing(html, overrides = {}) {
     const ctx = loadPlugin(html, LISTING_URL);
     ctx.window.document.cookie = 's4gtm-analytics=1; path=/';
-    instantiate(ctx, { events: [LIST_EVENT], listItemCategory: 'Backwaren', userDataUrl: null });
+    instantiate(ctx, { events: [LIST_EVENT], listItemCategory: 'Backwaren', userDataUrl: null, ...overrides });
     return ctx;
 }
 
@@ -175,9 +175,22 @@ async function sliderTests() {
         JSON.stringify(selected.map((s) => s.ecommerce)));
 }
 
+async function disabledSliderTests() {
+    const ctx = openListing(ANNOTATED_LISTING, { clientEvents: { view_item_list: false } });
+    await wait(50);
+
+    const before = ctx.pushes.length;
+    ctx.observed.forEach((observer) => observer.trigger());
+    await wait(20);
+
+    check('ausgeschaltetes view_item_list feuert auch im Slider nicht',
+        eventsNamed(ctx.pushes.slice(before), 'view_item_list').length === 0);
+}
+
 module.exports = async function listingSuite() {
     await coreFallbackTests();
     await selectItemTests();
     await annotatedSiblingTests();
     await sliderTests();
+    await disabledSliderTests();
 };

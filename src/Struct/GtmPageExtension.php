@@ -47,22 +47,6 @@ class GtmPageExtension extends Struct
         return $this->listItemCategory;
     }
 
-    /**
-     * @return list<DataLayerEvent>
-     */
-    public function getEvents(): array
-    {
-        return $this->events;
-    }
-
-    /**
-     * @return list<DataLayerEvent>
-     */
-    public function getOrderSubmitEvents(): array
-    {
-        return $this->orderSubmitEvents;
-    }
-
     public function hasContent(): bool
     {
         return $this->events !== [] || $this->orderSubmitEvents !== [] || $this->enhancedConversion !== [];

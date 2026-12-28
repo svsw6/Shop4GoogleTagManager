@@ -1,3 +1,28 @@
+# 2.0.0 (28.12.2026)
+
+Das Plugin ist schlanker geworden. Selten genutzte Einstellungen, die der Google Tag Manager selbst besser kann, sind entfallen.
+
+## Bitte vor dem Update prüfen
+
+- Eigene Events ("Custom-Events") gibt es nicht mehr. Lege sie im Google Tag Manager an: Trigger auf die Seite, feste Werte als Konstante. Die bisherigen Einträge bleiben in der Datenbank erhalten, bis das Plugin mit "Alle Daten entfernen" deinstalliert wird.
+- Standard-Events lassen sich nicht mehr umbenennen oder um feste Zusatzfelder ergänzen. Sie werden wieder mit ihrem normalen Namen gesendet. Hast du ein Event umbenannt, passe den Trigger im Google Tag Manager an.
+- Wer eines von beidem weiter braucht, bleibt bei Version 1.2.1.
+
+## Geändert
+
+- Alle Einstellungen stehen jetzt auf einer Seite. Die Events haben dort eine eigene Karte mit einem Schalter je Event.
+- Events lassen sich jetzt je Verkaufskanal ein- und ausschalten.
+- Die Schalter "Enhanced Ecommerce" und "Checkout-Tracking" entfallen. War einer davon aus, schaltet das Update die zugehörigen Events aus.
+- Die Newsletter-Anmeldung hat nur noch einen Schalter, in der Karte "Formular-Tracking". War sie im Tab "Events" aus, bleibt sie aus.
+- Geänderte Einstellungen gelten sofort auch für die serverseitige Messung, ohne den Message-Worker neu zu starten.
+
+# 1.2.1 (28.12.2026)
+
+- Produkt-Slider haben `view_item_list` auch gesendet, wenn das Event im Tab "Events" oder "Enhanced Ecommerce" ausgeschaltet war. Beide Schalter wirken jetzt auch dort.
+- "Checkout-Tracking" schaltet jetzt auch `view_cart` im Offcanvas-Warenkorb ab.
+- Der Hilfetext zu "Kunden-Tracking" beschreibt jetzt, was der Schalter wirklich überträgt: Kundengruppe und Gast-Angabe.
+- Warenkorb, Checkout und Offcanvas-Warenkorb laden Marken und Produkte für alle Artikel zusammen statt einzeln.
+
 # 1.2.0 (11.12.2026)
 
 Benötigt jetzt Shopware 6.7.3 oder höher.

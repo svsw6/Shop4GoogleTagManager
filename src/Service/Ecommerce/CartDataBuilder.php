@@ -18,6 +18,11 @@ class CartDataBuilder
     ) {
     }
 
+    public function preloadItems(Cart $cart, SalesChannelContext $context): void
+    {
+        $this->lineItemMapper->mapCartItems($this->lineItemCollector->collect($cart->getLineItems()), $context);
+    }
+
     public function buildViewCart(Cart $cart, SalesChannelContext $context): DataLayerEvent
     {
         return new DataLayerEvent('view_cart', ['ecommerce' => $this->cartEcommerce($cart, $context)]);

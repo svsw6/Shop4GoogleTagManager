@@ -1,10 +1,7 @@
-import './component/s4gtm-page-tabs';
+import './component/s4gtm-title';
 import './component/s4gtm-inherit-switch';
 import './component/s4gtm-inherit-field';
-import './page/s4gtm-settings-index';
 import './page/s4gtm-settings';
-import './page/s4gtm-events';
-import './component/s4gtm-event-detail';
 import deDE from './snippet/de-DE.json';
 import enGB from './snippet/en-GB.json';
 
@@ -25,30 +22,11 @@ Module.register('s4gtm-settings', {
 
     routes: {
         index: {
-            component: 's4gtm-settings-index',
+            component: 's4gtm-settings',
             path: 'index',
-            redirect: { name: 's4gtm.settings.index.configuration' },
             meta: {
                 parentPath: 'sw.settings.index.plugins',
                 privilege: 'system.system_config',
-            },
-            children: {
-                configuration: {
-                    component: 's4gtm-settings',
-                    path: 'configuration',
-                    meta: {
-                        parentPath: 'sw.settings.index.plugins',
-                        privilege: 'system.system_config',
-                    },
-                },
-                events: {
-                    component: 's4gtm-events',
-                    path: 'events',
-                    meta: {
-                        parentPath: 'sw.settings.index.plugins',
-                        privilege: 'system.system_config',
-                    },
-                },
             },
         },
     },

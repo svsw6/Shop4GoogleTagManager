@@ -5,7 +5,6 @@ namespace Shop4GoogleTagManager\Tests\Service;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Shop4GoogleTagManager\Service\ConfigService;
-use Shop4GoogleTagManager\Service\PayloadValidator;
 use Shopware\Core\System\SystemConfig\SystemConfigService;
 
 class ConfigServiceTest extends TestCase
@@ -16,7 +15,7 @@ class ConfigServiceTest extends TestCase
         $systemConfig->method('get')->willReturn(null);
         $systemConfig->method('getString')->willReturn('');
 
-        $config = (new ConfigService($systemConfig, new PayloadValidator()))->getConfig('sales-channel-id');
+        $config = (new ConfigService($systemConfig))->getConfig('sales-channel-id');
 
         static::assertTrue($config->active);
         static::assertSame('', $config->containerId);
@@ -55,7 +54,7 @@ class ConfigServiceTest extends TestCase
             };
         });
 
-        $config = (new ConfigService($systemConfig, new PayloadValidator()))->getConfig('sc');
+        $config = (new ConfigService($systemConfig))->getConfig('sc');
 
         static::assertTrue($config->active);
         static::assertTrue($config->debug);
@@ -74,11 +73,10 @@ class ConfigServiceTest extends TestCase
             default => '',
         });
 
-        $config = (new ConfigService($systemConfig, new PayloadValidator()))->getConfig('sc');
+        $config = (new ConfigService($systemConfig))->getConfig('sc');
 
         static::assertSame('', $config->serverContainerUrl);
         static::assertSame('https://www.googletagmanager.com', $config->gtmOrigin());
-        static::assertFalse($config->usesServerContainer());
     }
 
     #[DataProvider('containerIdProvider')]
@@ -88,7 +86,7 @@ class ConfigServiceTest extends TestCase
         $systemConfig->method('get')->willReturn(null);
         $systemConfig->method('getString')->willReturn($stored);
 
-        $config = (new ConfigService($systemConfig, new PayloadValidator()))->getConfig('sc');
+        $config = (new ConfigService($systemConfig))->getConfig('sc');
 
         static::assertSame($expected, $config->containerId);
     }
@@ -119,7 +117,7 @@ class ConfigServiceTest extends TestCase
         );
         $systemConfig->method('getString')->willReturn('');
 
-        $config = (new ConfigService($systemConfig, new PayloadValidator()))->getConfig('sc');
+        $config = (new ConfigService($systemConfig))->getConfig('sc');
 
         static::assertSame($expected, $config->consentWaitForUpdate);
     }
@@ -149,7 +147,7 @@ class ConfigServiceTest extends TestCase
         );
         $systemConfig->method('getString')->willReturn('');
 
-        $config = (new ConfigService($systemConfig, new PayloadValidator()))->getConfig('sc');
+        $config = (new ConfigService($systemConfig))->getConfig('sc');
 
         static::assertSame($expected, $config->consentCookieLifetime);
     }
@@ -178,7 +176,7 @@ class ConfigServiceTest extends TestCase
             static fn (string $requested): string => $requested === 'Shop4GoogleTagManager.config.' . $key ? $stored : '',
         );
 
-        $config = (new ConfigService($systemConfig, new PayloadValidator()))->getConfig('sc');
+        $config = (new ConfigService($systemConfig))->getConfig('sc');
 
         static::assertSame($expected, $config->$key);
     }
@@ -207,64 +205,50 @@ class ConfigServiceTest extends TestCase
         });
         $systemConfig->method('getString')->willReturn('');
 
-        $config = (new ConfigService($systemConfig, new PayloadValidator()))->getConfig('sc');
+        $config = (new ConfigService($systemConfig))->getConfig('sc');
 
         static::assertTrue($config->serverSidePurchase);
         static::assertTrue($config->trackRefunds);
     }
 
-    public function testStandardEventOverrideAcceptsValidValues(): void
-    {
-        $service = $this->configServiceWithOverride([
-            'ga4Event' => 'view_promotion',
-            'payload' => ['affiliation' => 'Onlineshop', 'nested' => ['a' => 1]],
-        ]);
-
-        $override = $service->getStandardEventOverride('view_item', 'sc');
-
-        static::assertSame('view_promotion', $override['ga4Event']);
-        static::assertSame(['affiliation' => 'Onlineshop', 'nested' => ['a' => 1]], $override['payload']);
-    }
-
-    public function testStandardEventOverrideRejectsInvalidGa4Name(): void
-    {
-        $service = $this->configServiceWithOverride([
-            'ga4Event' => 'view promotion!',
-            'payload' => [],
-        ]);
-
-        static::assertSame('', $service->getStandardEventOverride('view_item', 'sc')['ga4Event']);
-    }
-
-    public function testStandardEventOverrideSanitizesPayload(): void
-    {
-        $service = $this->configServiceWithOverride([
-            'ga4Event' => '',
-            'payload' => [
-                'valid' => 'ok',
-                'event' => 'darf-nicht',
-                'ecommerce' => ['x' => 1],
-                'bad key!' => 'x',
-                'tooDeep' => ['a' => ['b' => ['c' => 1]]],
-            ],
-        ]);
-
-        $payload = $service->getStandardEventOverride('purchase', 'sc')['payload'];
-
-        static::assertSame(['valid' => 'ok'], $payload);
-    }
-
-    /**
-     * @param array<string, mixed> $override
-     */
-    private function configServiceWithOverride(array $override): ConfigService
+    #[DataProvider('clientEventSwitchProvider')]
+    public function testClientEventsFollowTheirSwitches(string $event, string $switch): void
     {
         $systemConfig = $this->createMock(SystemConfigService::class);
         $systemConfig->method('get')->willReturnCallback(
-            static fn (string $key) => str_contains($key, 'stdOverride.') ? $override : null,
+            static fn (string $key) => $key === 'Shop4GoogleTagManager.config.' . $switch ? false : null,
         );
         $systemConfig->method('getString')->willReturn('');
 
-        return new ConfigService($systemConfig, new PayloadValidator());
+        $config = (new ConfigService($systemConfig))->getClientEvents('sc');
+
+        static::assertFalse($config[$event]);
+        static::assertTrue($config['add_to_cart']);
+    }
+
+    public static function clientEventSwitchProvider(): array
+    {
+        return [
+            'slider list' => ['view_item_list', 'std.view_item_list'],
+            'offcanvas cart' => ['view_cart', 'std.view_cart'],
+        ];
+    }
+
+    public function testChangedSettingsAreReadWithoutRestart(): void
+    {
+        $debug = false;
+        $systemConfig = $this->createMock(SystemConfigService::class);
+        $systemConfig->method('get')->willReturnCallback(
+            static function (string $key) use (&$debug) {
+                return $key === 'Shop4GoogleTagManager.config.debug' ? $debug : null;
+            },
+        );
+        $systemConfig->method('getString')->willReturn('');
+
+        $service = new ConfigService($systemConfig);
+        static::assertFalse($service->getConfig('sc')->debug);
+
+        $debug = true;
+        static::assertTrue($service->getConfig('sc')->debug);
     }
 }

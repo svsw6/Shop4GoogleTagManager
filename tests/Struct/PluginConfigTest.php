@@ -117,12 +117,10 @@ class PluginConfigTest extends TestCase
     public function testTagPositionHelpers(): void
     {
         $head = $this->createConfig(true, 'GTM-ABC123', tagPosition: 'head');
-        static::assertTrue($head->tagInHead());
         static::assertFalse($head->tagInBody());
 
         $body = $this->createConfig(true, 'GTM-ABC123', tagPosition: 'body');
         static::assertTrue($body->tagInBody());
-        static::assertFalse($body->tagInHead());
     }
 
     public function testEnhancedConversionsHelpers(): void
@@ -214,24 +212,14 @@ class PluginConfigTest extends TestCase
         string $tagPosition = 'head',
         string $enhancedConversions = 'off',
     ): PluginConfig {
-        return new PluginConfig(
-            active: $active,
-            containerId: $containerId,
-            debug: false,
-            dataLayerEnabled: true,
-            enhancedEcommerce: true,
-            checkoutTracking: true,
-            remarketing: false,
-            userIdTracking: false,
-            customerTracking: true,
-            trackContactForm: false,
-            trackNewsletter: true,
-            trackCustomForms: false,
-            consentSource: $consentSource,
-            consentMode: $consentMode,
-            advancedConsentMode: $advancedConsentMode,
-            tagPosition: $tagPosition,
-            enhancedConversions: $enhancedConversions,
-        );
+        return PluginConfigFactory::create([
+            'active' => $active,
+            'containerId' => $containerId,
+            'consentSource' => $consentSource,
+            'consentMode' => $consentMode,
+            'advancedConsentMode' => $advancedConsentMode,
+            'tagPosition' => $tagPosition,
+            'enhancedConversions' => $enhancedConversions,
+        ]);
     }
 }

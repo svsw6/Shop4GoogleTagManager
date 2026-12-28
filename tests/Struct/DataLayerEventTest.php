@@ -38,11 +38,4 @@ class DataLayerEventTest extends TestCase
 
         static::assertArrayNotHasKey('_once', $event->jsonSerialize());
     }
-
-    public function testWithReplacesEventAndDataButKeepsTheOnceKey(): void
-    {
-        $event = (new DataLayerEvent('begin_checkout', ['a' => 1], 'key'))->with('custom_checkout', ['b' => 2]);
-
-        static::assertSame(['event' => 'custom_checkout', 'b' => 2, '_once' => 'key'], $event->jsonSerialize());
-    }
 }

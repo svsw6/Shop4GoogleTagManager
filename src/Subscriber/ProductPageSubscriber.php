@@ -4,10 +4,7 @@ namespace Shop4GoogleTagManager\Subscriber;
 
 use Psr\Log\LoggerInterface;
 use Shop4GoogleTagManager\Service\ConfigService;
-use Shop4GoogleTagManager\Service\CustomEventService;
 use Shop4GoogleTagManager\Service\Ecommerce\ProductDataBuilder;
-use Shop4GoogleTagManager\Service\GtmEventCatalog;
-use Shop4GoogleTagManager\Service\StandardEventDecorator;
 use Shop4GoogleTagManager\Struct\GtmPageExtension;
 use Shopware\Core\Content\Cms\SalesChannel\Struct\ProductListingStruct;
 use Shopware\Core\Content\Product\SalesChannel\Listing\ProductListingResult;
@@ -24,12 +21,10 @@ class ProductPageSubscriber extends AbstractGtmPageSubscriber
 
     public function __construct(
         ConfigService $configService,
-        CustomEventService $customEventService,
-        StandardEventDecorator $standardEventDecorator,
         LoggerInterface $logger,
         private readonly ProductDataBuilder $productDataBuilder,
     ) {
-        parent::__construct($configService, $customEventService, $standardEventDecorator, $logger);
+        parent::__construct($configService, $logger);
     }
 
     public static function getSubscribedEvents(): array
@@ -45,9 +40,9 @@ class ProductPageSubscriber extends AbstractGtmPageSubscriber
     {
         $product = $event->getPage()->getProduct();
 
-        $this->track($event, GtmEventCatalog::CONTEXT_PRODUCT, function (GtmPageExtension $extension, SalesChannelContext $context) use ($product): void {
-            if ($this->isEcommerceEventEnabled('view_item', $context)) {
-                $extension->addEvent($this->decorate($this->productDataBuilder->buildViewItem($product, $context), $context));
+        $this->track($event, function (GtmPageExtension $extension, SalesChannelContext $context) use ($product): void {
+            if ($this->isEventEnabled('view_item', $context)) {
+                $extension->addEvent($this->productDataBuilder->buildViewItem($product, $context));
             }
         });
     }
@@ -56,9 +51,9 @@ class ProductPageSubscriber extends AbstractGtmPageSubscriber
     {
         $page = $event->getPage();
 
-        $this->track($event, GtmEventCatalog::CONTEXT_LISTING, function (GtmPageExtension $extension, SalesChannelContext $context) use ($page): void {
+        $this->track($event, function (GtmPageExtension $extension, SalesChannelContext $context) use ($page): void {
             $listing = $this->findListing($page);
-            if ($listing === null || $listing->count() === 0 || !$this->isEcommerceEventEnabled('view_item_list', $context)) {
+            if ($listing === null || $listing->count() === 0 || !$this->isEventEnabled('view_item_list', $context)) {
                 return;
             }
 
@@ -66,14 +61,14 @@ class ProductPageSubscriber extends AbstractGtmPageSubscriber
             $categoryName = $category?->getTranslation('name') ?? $category?->getName();
             $extension->setListItemCategory($categoryName);
 
-            $extension->addEvent($this->decorate($this->productDataBuilder->buildViewItemList(
+            $extension->addEvent($this->productDataBuilder->buildViewItemList(
                 $this->visibleProducts($listing),
                 $context,
                 $page->getNavigationId() ?? 'category',
                 $categoryName ?? $page->getMetaInformation()?->getMetaTitle() ?? 'Category',
                 $this->listingOffset($listing),
                 $categoryName,
-            ), $context));
+            ));
         });
     }
 
@@ -81,20 +76,18 @@ class ProductPageSubscriber extends AbstractGtmPageSubscriber
     {
         $page = $event->getPage();
 
-        $this->track($event, GtmEventCatalog::CONTEXT_SEARCH, function (GtmPageExtension $extension, SalesChannelContext $context) use ($page): void {
-            if ($this->isEcommerceEventEnabled('search', $context)) {
-                $extension->addEvent($this->decorate(
+        $this->track($event, function (GtmPageExtension $extension, SalesChannelContext $context) use ($page): void {
+            if ($this->isEventEnabled('search', $context)) {
+                $extension->addEvent(
                     $this->productDataBuilder->buildSearch($page->getSearchTerm(), !$this->config($context)->anonymizeSearchTerm),
-                    $context,
-                ));
+                );
             }
 
             $listing = $page->getListing();
-            if ($listing->count() > 0 && $this->isEcommerceEventEnabled('view_item_list', $context)) {
-                $extension->addEvent($this->decorate(
+            if ($listing->count() > 0 && $this->isEventEnabled('view_item_list', $context)) {
+                $extension->addEvent(
                     $this->productDataBuilder->buildSearchResults($this->visibleProducts($listing), $context, $this->listingOffset($listing)),
-                    $context,
-                ));
+                );
             }
         });
     }
@@ -126,10 +119,5 @@ class ProductPageSubscriber extends AbstractGtmPageSubscriber
     private function listingOffset(ProductListingResult $listing): int
     {
         return ($listing->getPage() - 1) * ($listing->getLimit() ?? 0);
-    }
-
-    private function isEcommerceEventEnabled(string $event, SalesChannelContext $context): bool
-    {
-        return $this->config($context)->enhancedEcommerce && $this->isEventEnabled($event, $context);
     }
 }

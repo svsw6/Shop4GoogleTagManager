@@ -19,7 +19,6 @@ Google-Tag-Manager-Integration für Shopware 6.7 mit vollständigem GA4-Enhanced
 - Kunden-Events: `login`, `logout`, `sign_up`, `newsletter_signup`
 - Kampagnen- und Teilen-Events (`view_promotion`, `select_promotion`, `share`) über Opt-in-Attribute am eigenen Markup
 - Formular-Events: `generate_lead` (Kontaktformular) und `form_submit` (CMS-/Plugin-Formulare) – clientseitig, **ohne** Übertragung von Formularfeld-Inhalten
-- Eigene **Custom-Events** je Seitenkontext, frei konfigurierbar und einzelnen Verkaufskanälen zuweisbar
 - Google Consent Mode v2 inklusive `ad_storage`, `analytics_storage`, `ad_user_data`, `ad_personalization`
 - Wiederkehrende Besucher mit Einwilligung: der Container startet schon im Seitenkopf, nicht erst nach dem Laden des Shop-JavaScripts
 - Beim Widerruf werden die Google-Cookies (`_ga*`, `_gid`, `_gcl_*`, `_gac_*`) gelöscht
@@ -39,9 +38,7 @@ bin/console cache:clear
 
 ## Konfiguration
 
-Zu finden in der Administration unter **Einstellungen → Erweiterungen → Google Tag Manager**. Die Oberfläche hat zwei Tabs: **Konfiguration** und **Events**.
-
-### Tab "Konfiguration"
+Zu finden in der Administration unter **Einstellungen → Erweiterungen → Google Tag Manager**. Alle Einstellungen stehen auf einer Seite.
 
 Verkaufskanal-Auswahl und Speichern liegen oben rechts in der Kopfzeile. Ohne Auswahl wird die globale Konfiguration bearbeitet; bei gewähltem Kanal zeigt jedes Feld per Vererbungs-Symbol an, ob es den globalen Wert erbt oder kanalspezifisch überschrieben ist (Shopware-Standard).
 
@@ -58,8 +55,6 @@ Verkaufskanal-Auswahl und Speichern liegen oben rechts in der Kopfzeile. Ohne Au
 | Consent | Advanced Consent Mode | **Opt-in, rechtlich umstritten.** Lädt den Container bereits vor der Einwilligung mit `denied`-Defaults, sodass Google bei Ablehnung cookielose Modellierungs-Pings erhält. Nur wirksam, wenn Consent-Signale gesendet werden. Eigene Kundendaten bleiben bis zur Analytics-Einwilligung blockiert. **Standard: aus** |
 | Consent | Consent-Wartezeit (ms) | Nur mit Advanced Consent Mode sichtbar. Wartezeit, die GTM dem Consent-Update einräumt, bevor die Tags mit den Defaults feuern. **Standard: 500** |
 | Erweitert | Data Layer | dataLayer-Ausgabe aktivieren |
-| Erweitert | Enhanced Ecommerce | Produkt-, Listen- und Such-Events |
-| Erweitert | Checkout-Tracking | Warenkorb-, Checkout- und Kauf-Events |
 | Erweitert | Remarketing | Werbebezogene Signale (`ad_storage`, `ad_user_data`, `ad_personalization`, `personalization_storage`) freischalten und den Marketing-Cookie im Banner einblenden; aus = nie angehoben |
 | Erweitert | Enhanced Conversions | `Deaktiviert` (Standard), `Nur E-Mail-Adresse` oder `Komplette Kundendaten`. Überträgt ausschließlich SHA-256-Hashes und nur nach Einwilligung in den Banner-Eintrag "Google Ads". Gilt für eingeloggte Kunden und für Gastbestellungen auf der Bestellabschluss-Seite |
 | Erweitert | User-ID-Tracking | pseudonyme `user_id` (Kunden-UUID) übertragen (erst nach Analytics-Einwilligung) – **einzige** Stelle, an der die stabile Personenkennung ausgegeben wird |
@@ -72,12 +67,7 @@ Verkaufskanal-Auswahl und Speichern liegen oben rechts in der Kopfzeile. Ohne Au
 | Formulare | Newsletter | `newsletter_signup` nach bestätigter Anmeldung; `method` ist `double-opt-in` oder `direct` |
 | Formulare | Kontaktformular | `generate_lead` beim Absenden des Kontaktformulars (ohne Feldinhalte) |
 | Formulare | Individuelle Formulare | `form_submit` für CMS-/Plugin-Formulare (ohne Feldinhalte; siehe "Formular-Tracking") |
-
-### Tab "Events"
-
-- **Standard-Events** lassen sich je Event ein-/ausschalten und mit abweichendem GA4-Namen sowie zusätzlichen statischen dataLayer-Feldern (Payload) versehen. Das gilt auch für die clientseitigen Events (`select_item`, `add_to_wishlist`, `view_promotion`, `select_promotion`, `share`, `add_to_cart`, `remove_from_cart`, `view_cart`).
-- **Custom-Events** werden frei angelegt: technischer Name, Seitenkontext (`product`, `listing`, `search`, `cart`, `checkout`, `purchase`, `global`), GA4-Event-Name, Priorität und statische Payload-Felder.
-- Jedes Custom-Event lässt sich einem oder mehreren **Verkaufskanälen** zuweisen (Mehrfachauswahl). Ohne Zuweisung gilt es für alle Kanäle. Über das Dropdown lässt sich die Liste nach Verkaufskanal filtern.
+| Events | ein Schalter je Event | Sendet das Event oder nicht. Gilt für alle Stellen, an denen es entsteht, zum Beispiel `view_item_list` in Kategorien, Suche und Produkt-Slidern. Nur sichtbar, wenn der Data Layer aktiv ist. **Standard: an** |
 
 ## GTM-Container-Vorlage importieren
 
@@ -210,7 +200,7 @@ Shopware kennt keine Kampagnen-Elemente. Welches CMS-Element eine Kampagne ist, 
         data-s4gtm-share-item-id="SW-10001">Teilen</button>
 ```
 
-Beide Event-Gruppen lassen sich im Tab "Events" einzeln abschalten und umbenennen. Ohne die Attribute im Markup passiert nichts.
+Beide Event-Gruppen lassen sich in der Karte "Events" einzeln abschalten. Ohne die Attribute im Markup passiert nichts.
 
 ## Server-Side Tagging
 
@@ -301,23 +291,20 @@ Zum Testen mit dem Google Tag Assistant öffnest du die Storefront aus der GTM-V
 
 Architektur:
 
-- `Core/Content/GtmEvent` – DAL-Entität für Custom-Events inkl. Many-to-Many zu Verkaufskanälen
 - `Service` – Konfiguration, Consent, dataLayer und die `Ecommerce`-Builder (reine Entity-zu-`DataLayerEvent`-Abbildung); `Service/MeasurementProtocol` sendet Käufe und Erstattungen serverseitig an Google Analytics
 - `Message` – verzögerte Nachmeldung eines Kaufs über die Message Queue
 - `Controller` – `UserDataController` liefert über nicht cachebare Endpunkte (`/s4gtm/user-data`, `/s4gtm/pending-events`) die identifizierenden Nutzerdaten und die vorgemerkten Events, damit beide nicht im (cachebaren) Seiten-HTML landen
 - `Subscriber` – hängen die Events an Storefront-Seiten (jeder Subscriber gekapselt mit Fehler-Logging); `PendingEventCookieSubscriber` hält zusätzlich das `s4gtm-pending`-Cookie synchron zur Session-Queue
 - `Struct` – Value Objects (`DataLayerEvent`, `PluginConfig`, `GtmPageExtension`)
-- `Resources/app/administration` – Vue-Modul (eine `sw-page` mit Tabs und `router-view`)
+- `Resources/app/administration` – Vue-Modul (eine Einstellungsseite; die Felder stehen in `constant/settings-cards.js`)
 - `Resources/app/storefront` – `plugin/gtm` verdrahtet nur; `service` enthält Consent, Container-Start, dataLayer und Deduplizierung, `tracker` je Thema eine Klasse (Warenkorb, Checkout, Listing, Slider, Produkt, Formulare, Kampagnen)
 
-Der Event-Katalog liegt in `Service/GtmEventCatalog.php` und gespiegelt in `Resources/app/administration/.../constant/event-catalog.js`; ein PHPUnit-Parity-Test stellt sicher, dass beide Quellen nicht auseinanderlaufen.
+Die Standardwerte stehen in `Service/ConfigService.php` und in `getDefaults()` der Einstellungsseite. Ein PHPUnit-Test prüft, dass beide übereinstimmen.
 
 ### Sicherheit & Härtung
 
-- **Custom-Event-Payload:** Die statischen Payload-Felder werden serverseitig validiert (`GtmEventValidationSubscriber`): restriktives Schlüssel-Pattern, max. 30 Felder, max. 3 Verschachtelungsebenen, nur skalare Werte, reservierte Schlüssel (`event`/`ecommerce`) verboten. Greift auch beim direkten Admin-API-Zugriff, nicht nur über die Oberfläche. Die Regeln liegen zentral im `PayloadValidator`.
-- **Standard-Event-Overrides:** Abweichender GA4-Name und Zusatz-Payload der Standard-Events werden über die System-Config gespeichert (kein DAL-Pre-Write-Hook). Sie durchlaufen daher denselben `PayloadValidator` **beim Lesen** (`ConfigService`): ungültige GA4-Namen fallen auf den Originalnamen zurück, die Payload wird gefiltert (Schlüssel-Pattern, Größe, Tiefe, reservierte Schlüssel). Damit gilt die Defense-in-Depth für beide Eingabewege.
 - **Analytics-Cookie (`s4gtm-analytics`):** Das serverseitige Gate des `/s4gtm/user-data`-Endpunkts liest dieses First-Party-Cookie. Es ist clientseitig setzbar – ein Nutzer kann damit nur sein **eigenes** Consent-Gate umgehen; zurückgegeben werden ausschließlich die Daten des eingeloggten Session-Kunden (kein IDOR).
-- **ACL:** Die `s4gtm_event`-Entität ist über die Admin-API zugänglich. Standardmäßig sind nur Administratoren schreibberechtigt; die Konfigurations- und Event-Seiten sind hinter `system.system_config` gegated. Für granulare Rollen liefert das Plugin eine eigene Rechte-Karte **"GTM Custom-Events"** (`addPrivilegeMappingEntry` in `Resources/app/administration/src/acl/index.js`) mit den Rollen Lesen/Bearbeiten/Anlegen/Löschen aus. Eine Rolle, die die Event-Seite nutzen soll, benötigt zusätzlich `system.system_config`.
+- **Rechte:** Die Einstellungsseite verlangt das Recht `system.system_config`.
 
 ## Tests
 

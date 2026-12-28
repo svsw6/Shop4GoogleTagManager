@@ -30,7 +30,7 @@
             listMaxItems: s4gtmListMaxItems,
             listItemCategory: s4gtmPage ? s4gtmPage.listItemCategory : null,
             clientEvents: s4gtmClientEvents,
-            events: (s4gtmPage ? s4gtmPage.serializedEvents : [])|merge(s4gtmGlobalEvents),
+            events: s4gtmPage ? s4gtmPage.serializedEvents : [],
             orderSubmitEvents: s4gtmPage ? s4gtmPage.serializedOrderSubmitEvents : []
         }|json_encode(constant('JSON_HEX_TAG') b-or constant('JSON_HEX_AMP'))|raw -}}
     </script>

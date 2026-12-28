@@ -6,7 +6,6 @@ use Psr\Log\LoggerInterface;
 use Shop4GoogleTagManager\Service\ConfigService;
 use Shop4GoogleTagManager\Service\Ecommerce\CartDataBuilder;
 use Shop4GoogleTagManager\Service\PendingEventStore;
-use Shop4GoogleTagManager\Service\StandardEventDecorator;
 use Shop4GoogleTagManager\Service\StorefrontRequest;
 use Shopware\Core\Checkout\Cart\Event\AfterLineItemAddedEvent;
 use Shopware\Core\Checkout\Cart\LineItem\LineItem;
@@ -23,7 +22,6 @@ class CartSubscriber implements EventSubscriberInterface
         private readonly ConfigService $configService,
         private readonly CartDataBuilder $cartDataBuilder,
         private readonly PendingEventStore $pendingEventStore,
-        private readonly StandardEventDecorator $standardEventDecorator,
         private readonly RequestStack $requestStack,
         private readonly LoggerInterface $logger,
     ) {
@@ -54,10 +52,9 @@ class CartSubscriber implements EventSubscriberInterface
                 return;
             }
 
-            $this->pendingEventStore->add($this->standardEventDecorator->apply(
+            $this->pendingEventStore->add(
                 $this->cartDataBuilder->buildAddToCart($added, $context, $this->quantities($event->getLineItems())),
-                $salesChannelId,
-            ));
+            );
         } catch (\Throwable $exception) {
             $this->logger->error('s4gtm: queueing add_to_cart failed', ['exception' => $exception->getMessage()]);
         }

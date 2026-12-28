@@ -1,34 +1,12 @@
 {
-    "sw-privileges": {
-        "permissions": {
-            "s4gtm_event": {
-                "label": "GTM custom events"
-            }
-        }
-    },
     "s4gtm-settings": {
         "general": {
             "mainMenuItemGeneral": "Google Tag Manager",
             "description": "Configuration of the Google Tag Manager integration",
-            "salesChannel": "Sales channel",
             "save": "Save",
             "saveSuccess": "The configuration has been saved.",
             "saveError": "The configuration could not be saved.",
             "saveBlocked": "Please correct the fields marked in red first."
-        },
-        "tabs": {
-            "configuration": "Configuration",
-            "events": "Events"
-        },
-        "context": {
-            "product": "Product detail page",
-            "listing": "Category / listing",
-            "search": "Search",
-            "cart": "Cart",
-            "checkout": "Checkout",
-            "purchase": "Purchase",
-            "account": "Account",
-            "global": "Global (every page)"
         },
         "card": {
             "base": {
@@ -78,16 +56,12 @@
                 "title": "Advanced options",
                 "dataLayer": "Enable data layer",
                 "dataLayerHelp": "Enables the event-based dataLayer pushes (product, listing, search and checkout events). The base dataLayer with shop, language and currency context plus the coarse login status is emitted regardless, as long as the plugin is active.",
-                "enhancedEcommerce": "Enable enhanced ecommerce",
-                "enhancedEcommerceHelp": "Enables the GA4 ecommerce events for product view, listings and search (view_item, view_item_list, search). Individual events can be fine-tuned in the 'Events' tab.",
-                "checkoutTracking": "Enable checkout tracking",
-                "checkoutTrackingHelp": "Enables the cart and checkout events: view_cart, begin_checkout (when the checkout starts, once per cart), add_shipping_info and add_payment_info (when the order is submitted) and purchase.",
                 "remarketing": "Enable remarketing",
                 "remarketingHelp": "Enables the advertising signals (ad_storage, ad_personalization, ad_user_data, personalization_storage) and shows the \"Google Ads\" entry in the cookie banner. When off, these signals are never granted.",
                 "userIdTracking": "Enable user ID tracking",
                 "userIdTrackingHelp": "Sends the pseudonymous customer ID as GA4 user_id for cross-device tracking. No plain data (name, email) is transmitted. The ID only enters the dataLayer after analytics consent has been given.",
                 "customerTracking": "Enable customer tracking",
-                "customerTrackingHelp": "Adds customer ID and customer group to the dataLayer and enables the customer events (login, logout, sign_up). These identifying values only enter the dataLayer after analytics consent has been given; the coarse login status (guest/logged in) is available regardless.",
+                "customerTrackingHelp": "Adds the customer group and whether the customer is a guest to the dataLayer. Both are only sent after the visitor has agreed to statistics. The customer ID is controlled by the User ID tracking switch, the events login, logout and sign_up are switched in the Events card below.",
                 "anonymizeSearchTerm": "Anonymise search term",
                 "anonymizeSearchTermHelp": "Omits the search term from the search event. Google Analytics then shows searches without a term. Enable if personal data is regularly entered into the shop search. The search results are transmitted as a product list in both cases.",
                 "enhancedConversions": "Enhanced conversions",
@@ -123,59 +97,36 @@
                 "newsletter": "Track newsletter sign-up",
                 "newsletterHelp": "Sends the newsletter_signup event as soon as a newsletter subscription is confirmed.",
                 "customForms": "Track custom forms",
-                "customFormsHelp": "Enables tracking of your own forms. These must be configured separately as a custom event with a matching trigger."
-            }
-        },
-        "events": {
-            "title": "Events",
-            "subtitle": "Standard and custom events grouped by context. Standard events can be toggled and adjusted, custom events created freely.",
-            "create": "Add custom event",
-            "edit": "Edit",
-            "delete": "Delete",
-            "deleteSuccess": "The event has been deleted.",
-            "tabs": {
-                "all": "All"
+                "customFormsHelp": "Sends the event form_submit when another shop form or a form marked with data-s4gtm-form is submitted. Entered data is not sent."
             },
-            "kind": {
-                "standard": "Standard",
-                "custom": "Custom"
-            },
-            "grid": {
-                "name": "Name",
-                "type": "Type",
-                "context": "Context",
-                "ga4Event": "GA4 event",
-                "active": "Active"
-            },
-            "detail": {
-                "titleCustom": "Custom event",
-                "titleStandard": "Edit standard event",
-                "standardName": "Standard event",
-                "standardNameHelp": "The internal key of this standard event. It is fixed and cannot be changed.",
-                "name": "Name",
-                "nameHelp": "Internal, descriptive name for the overview. Does not appear in the dataLayer.",
-                "namePlaceholder": "e.g. promotion banner view",
-                "context": "Context",
-                "contextHelp": "Determines on which page the event fires. 'Global' fires on every page.",
-                "ga4Event": "GA4 event name",
-                "ga4EventHelp": "The event name written to the dataLayer and used as a trigger in GTM (e.g. view_promotion).",
-                "ga4EventOverride": "GA4 event name (override)",
-                "ga4EventOverrideHelp": "Leave empty to keep the default name. Only change it if you deliberately want to rename the event – a different name can break GA4 standard reports (e.g. ecommerce).",
-                "priority": "Priority",
-                "priorityHelp": "Determines the order in which multiple events of the same context are written to the dataLayer (lower value first).",
-                "salesChannel": "Sales channels",
-                "salesChannelHelp": "Limits the event to the selected sales channels. Without a selection it applies to all channels.",
-                "salesChannelAll": "All sales channels",
-                "active": "Active",
-                "activeHelp": "Only active events are written to the dataLayer.",
-                "payloadTitle": "dataLayer fields",
-                "payloadHint": "Here you define additional fields that are written to the dataLayer together with the event. Each row is a key/value pair: the key is the parameter name (as it arrives in GTM/GA4), the value a fixed text. For standard events these fields are added to the automatically collected data (e.g. items, value).",
-                "payloadExamples": "Examples: affiliation = Online store · coupon = SUMMER10 · creative_name = Summer banner · creative_slot = home_top · promotion_id = P-2024-07. Values are static text; dynamic values (e.g. the current price) are only provided automatically by the standard events.",
-                "payloadKey": "Key",
-                "payloadKeyPlaceholder": "e.g. coupon",
-                "payloadValue": "Value",
-                "payloadValuePlaceholder": "e.g. SUMMER10",
-                "payloadAdd": "Add field"
+            "events": {
+                "title": "Events",
+                "subtitle": "Which events the shop writes to the data layer. The name in brackets is the one used in Google Analytics.",
+                "view_item": "Product viewed (view_item)",
+                "view_item_list": "Product list viewed (view_item_list)",
+                "view_item_listHelp": "Applies to categories, search results and product sliders.",
+                "select_item": "Product clicked in a list (select_item)",
+                "search": "Search (search)",
+                "add_to_cart": "Added to cart (add_to_cart)",
+                "remove_from_cart": "Removed from cart (remove_from_cart)",
+                "view_cart": "Cart viewed (view_cart)",
+                "view_cartHelp": "Applies to the cart page and the offcanvas cart.",
+                "add_to_wishlist": "Added to wishlist (add_to_wishlist)",
+                "begin_checkout": "Checkout started (begin_checkout)",
+                "add_shipping_info": "Shipping method chosen (add_shipping_info)",
+                "add_shipping_infoHelp": "Sent when the order is placed.",
+                "add_payment_info": "Payment method chosen (add_payment_info)",
+                "add_payment_infoHelp": "Sent when the order is placed.",
+                "purchase": "Purchase completed (purchase)",
+                "login": "Login (login)",
+                "logout": "Logout (logout)",
+                "sign_up": "Registration (sign_up)",
+                "view_promotion": "Promotion banner seen (view_promotion)",
+                "view_promotionHelp": "Only works for banners marked with data-s4gtm-promotion in the HTML.",
+                "select_promotion": "Promotion banner clicked (select_promotion)",
+                "select_promotionHelp": "Only works for banners marked with data-s4gtm-promotion in the HTML.",
+                "share": "Content shared (share)",
+                "shareHelp": "Only works for buttons marked with data-s4gtm-share in the HTML."
             }
         }
     }

@@ -30,7 +30,7 @@ export default class GtmConsentService {
 
     init() {
         this._userData.onSettled(() => this._flushReady());
-        this._apply(this._stateFromCookies(), !this._container.hasBootstrap());
+        this._apply(this._stateFromCookies(), false);
 
         document.addEventListener(SHOPWARE_UPDATE_EVENT, (event) => this._onShopwareUpdate(event.detail || {}));
         if (this._bridgeEnabled) {

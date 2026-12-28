@@ -5,7 +5,6 @@ namespace Shop4GoogleTagManager\Subscriber;
 use Psr\Log\LoggerInterface;
 use Shop4GoogleTagManager\Service\ConfigService;
 use Shop4GoogleTagManager\Service\PendingEventStore;
-use Shop4GoogleTagManager\Service\StandardEventDecorator;
 use Shop4GoogleTagManager\Struct\DataLayerEvent;
 use Shopware\Core\Checkout\Customer\Event\CustomerLoginEvent;
 use Shopware\Core\Checkout\Customer\Event\CustomerLogoutEvent;
@@ -23,7 +22,6 @@ class CustomerSubscriber implements EventSubscriberInterface
     public function __construct(
         private readonly ConfigService $configService,
         private readonly PendingEventStore $pendingEventStore,
-        private readonly StandardEventDecorator $standardEventDecorator,
         private readonly LoggerInterface $logger,
     ) {
     }
@@ -88,7 +86,7 @@ class CustomerSubscriber implements EventSubscriberInterface
                 return;
             }
 
-            $this->pendingEventStore->add($this->standardEventDecorator->apply($event, $salesChannelId));
+            $this->pendingEventStore->add($event);
         } catch (\Throwable $exception) {
             $this->logger->error('s4gtm: queueing ' . $event->event . ' failed', [
                 'exception' => $exception->getMessage(),

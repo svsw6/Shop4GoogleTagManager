@@ -5,7 +5,6 @@ namespace Shop4GoogleTagManager\Tests\Subscriber;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Shop4GoogleTagManager\Service\PendingEventStore;
-use Shop4GoogleTagManager\Service\StandardEventDecorator;
 use Shop4GoogleTagManager\Struct\DataLayerEvent;
 use Shop4GoogleTagManager\Subscriber\CustomerSubscriber;
 use Shop4GoogleTagManager\Tests\Support\BuildsConfigService;
@@ -120,7 +119,7 @@ class CustomerSubscriberTest extends TestCase
         $store = $this->createMock(PendingEventStore::class);
         $store->method('add')->willThrowException(new \RuntimeException('session gone'));
         $configService = $this->configService();
-        $subscriber = new CustomerSubscriber($configService, $store, new StandardEventDecorator($configService), new NullLogger());
+        $subscriber = new CustomerSubscriber($configService, $store, new NullLogger());
 
         $subscriber->onLogin(new CustomerLoginEvent($this->salesChannelContext(), $this->customer(false), 'token'));
 
@@ -140,7 +139,7 @@ class CustomerSubscriberTest extends TestCase
         });
 
         $configService = $this->configService($config, $standardEventsEnabled);
-        $trigger(new CustomerSubscriber($configService, $store, new StandardEventDecorator($configService), new NullLogger()), $this);
+        $trigger(new CustomerSubscriber($configService, $store, new NullLogger()), $this);
 
         return $queued;
     }

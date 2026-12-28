@@ -1,34 +1,12 @@
 {
-    "sw-privileges": {
-        "permissions": {
-            "s4gtm_event": {
-                "label": "GTM Custom-Events"
-            }
-        }
-    },
     "s4gtm-settings": {
         "general": {
             "mainMenuItemGeneral": "Google Tag Manager",
             "description": "Konfiguration der Google-Tag-Manager-Integration",
-            "salesChannel": "Verkaufskanal",
             "save": "Speichern",
             "saveSuccess": "Die Konfiguration wurde gespeichert.",
             "saveError": "Die Konfiguration konnte nicht gespeichert werden.",
             "saveBlocked": "Bitte zuerst die rot markierten Felder korrigieren."
-        },
-        "tabs": {
-            "configuration": "Konfiguration",
-            "events": "Events"
-        },
-        "context": {
-            "product": "Produktdetailseite",
-            "listing": "Kategorie / Listing",
-            "search": "Suche",
-            "cart": "Warenkorb",
-            "checkout": "Checkout",
-            "purchase": "Kaufabschluss",
-            "account": "Konto",
-            "global": "Global (jede Seite)"
         },
         "card": {
             "base": {
@@ -78,16 +56,12 @@
                 "title": "Erweiterte Optionen",
                 "dataLayer": "Data Layer aktivieren",
                 "dataLayerHelp": "Aktiviert die ereignisbezogenen dataLayer-Pushes (Produkt-, Listen-, Such- und Checkout-Events). Das Basis-dataLayer mit Shop-, Sprach- und Währungskontext sowie dem groben Login-Status wird unabhängig davon ausgegeben, solange das Plugin aktiv ist.",
-                "enhancedEcommerce": "Enhanced Ecommerce aktivieren",
-                "enhancedEcommerceHelp": "Schaltet die GA4-Ecommerce-Events für Produktansicht, Listen und Suche frei (view_item, view_item_list, search). Einzelne Events lassen sich im Tab 'Events' feinjustieren.",
-                "checkoutTracking": "Checkout-Tracking aktivieren",
-                "checkoutTrackingHelp": "Schaltet die Warenkorb- und Checkout-Events frei: view_cart, begin_checkout (beim Start des Checkouts, einmal pro Warenkorb), add_shipping_info und add_payment_info (beim Absenden der Bestellung) sowie purchase.",
                 "remarketing": "Remarketing aktivieren",
                 "remarketingHelp": "Aktiviert die werbebezogenen Google-Signale (ad_storage, ad_personalization, ad_user_data, personalization_storage) und blendet den Eintrag \"Google Ads\" im Cookie-Banner ein. Ist die Option aus, werden diese Signale nie freigegeben.",
                 "userIdTracking": "User-ID-Tracking aktivieren",
                 "userIdTrackingHelp": "Überträgt die pseudonyme Kunden-ID als GA4 user_id für geräteübergreifendes Tracking. Es werden keine Klardaten (Name, E-Mail) übertragen. Die ID gelangt erst nach erteilter Analytics-Einwilligung in den dataLayer.",
                 "customerTracking": "Kunden-Tracking aktivieren",
-                "customerTrackingHelp": "Ergänzt das dataLayer um Kunden-ID und Kundengruppe und erlaubt die Kunden-Events (login, logout, sign_up). Diese identifizierenden Daten gelangen erst nach erteilter Analytics-Einwilligung in den dataLayer; der grobe Login-Status (Gast/eingeloggt) steht unabhängig davon bereit.",
+                "customerTrackingHelp": "Ergänzt das dataLayer um die Kundengruppe und die Angabe, ob es sich um eine Gastbestellung handelt. Beides wird erst nach Zustimmung zur Statistik übertragen. Die Kunden-ID steuert der Schalter User-ID-Tracking, die Events login, logout und sign_up schaltest du unten in der Karte Events.",
                 "anonymizeSearchTerm": "Suchbegriff anonymisieren",
                 "anonymizeSearchTermHelp": "Lässt den Suchbegriff im search-Event weg. Google Analytics zeigt Suchen dann ohne Begriff. Einschalten, wenn im Shop regelmäßig personenbezogene Angaben in die Suche eingegeben werden. Die Suchergebnisse werden in beiden Fällen als Produktliste übertragen.",
                 "enhancedConversions": "Enhanced Conversions",
@@ -123,59 +97,36 @@
                 "newsletter": "Newsletter-Anmeldung tracken",
                 "newsletterHelp": "Sendet das Event newsletter_signup, sobald eine Newsletter-Anmeldung bestätigt ist.",
                 "customForms": "Individuelle Formulare tracken",
-                "customFormsHelp": "Aktiviert das Tracking eigener Formulare. Diese müssen separat als Custom-Event mit passendem Auslöser konfiguriert werden."
-            }
-        },
-        "events": {
-            "title": "Events",
-            "subtitle": "Standard- und Custom-Events nach Kontext. Standard-Events lassen sich ein-/ausschalten und anpassen, Custom-Events frei anlegen.",
-            "create": "Custom-Event hinzufügen",
-            "edit": "Bearbeiten",
-            "delete": "Löschen",
-            "deleteSuccess": "Das Event wurde gelöscht.",
-            "tabs": {
-                "all": "Alle"
+                "customFormsHelp": "Sendet das Event form_submit, sobald ein anderes Shop-Formular oder ein mit data-s4gtm-form markiertes Formular abgeschickt wird. Eingaben werden nicht übertragen."
             },
-            "kind": {
-                "standard": "Standard",
-                "custom": "Custom"
-            },
-            "grid": {
-                "name": "Name",
-                "type": "Typ",
-                "context": "Kontext",
-                "ga4Event": "GA4-Event",
-                "active": "Aktiv"
-            },
-            "detail": {
-                "titleCustom": "Custom-Event",
-                "titleStandard": "Standard-Event bearbeiten",
-                "standardName": "Standard-Event",
-                "standardNameHelp": "Der interne Schlüssel dieses Standard-Events. Er ist fest und kann nicht geändert werden.",
-                "name": "Name",
-                "nameHelp": "Interner, sprechender Name für die Übersicht. Erscheint nicht im dataLayer.",
-                "namePlaceholder": "z. B. Promotion-Banner-View",
-                "context": "Kontext",
-                "contextHelp": "Bestimmt, auf welcher Seite das Event ausgelöst wird. 'Global' feuert auf jeder Seite.",
-                "ga4Event": "GA4-Event-Name",
-                "ga4EventHelp": "Der Event-Name, der in den dataLayer geschrieben und in GTM als Trigger genutzt wird (z. B. view_promotion).",
-                "ga4EventOverride": "GA4-Event-Name (Override)",
-                "ga4EventOverrideHelp": "Leer lassen, um den Standardnamen zu behalten. Nur ändern, wenn du das Event bewusst umbenennen willst – ein abweichender Name kann GA4-Standardberichte (z. B. Ecommerce) unterbrechen.",
-                "priority": "Priorität",
-                "priorityHelp": "Bestimmt die Reihenfolge, in der mehrere Events desselben Kontexts in den dataLayer geschrieben werden (kleiner Wert zuerst).",
-                "salesChannel": "Verkaufskanäle",
-                "salesChannelHelp": "Schränkt das Event auf die ausgewählten Verkaufskanäle ein. Ohne Auswahl gilt es für alle Kanäle.",
-                "salesChannelAll": "Alle Verkaufskanäle",
-                "active": "Aktiv",
-                "activeHelp": "Nur aktive Events werden in den dataLayer geschrieben.",
-                "payloadTitle": "dataLayer-Felder",
-                "payloadHint": "Hier hinterlegst du zusätzliche Felder, die zusammen mit dem Event in den dataLayer geschrieben werden. Jede Zeile ist ein Schlüssel/Wert-Paar: der Schlüssel ist der Parametername (wie er in GTM/GA4 ankommt), der Wert ein fester Text. Bei Standard-Events werden diese Felder zu den automatisch ermittelten Daten (z. B. items, value) hinzugefügt.",
-                "payloadExamples": "Beispiele: affiliation = Onlineshop · coupon = SOMMER10 · creative_name = Sommer-Banner · creative_slot = startseite_oben · promotion_id = P-2024-07. Werte sind statische Texte; dynamische Werte (z. B. aktueller Preis) liefern nur die Standard-Events automatisch.",
-                "payloadKey": "Schlüssel",
-                "payloadKeyPlaceholder": "z. B. coupon",
-                "payloadValue": "Wert",
-                "payloadValuePlaceholder": "z. B. SOMMER10",
-                "payloadAdd": "Feld hinzufügen"
+            "events": {
+                "title": "Events",
+                "subtitle": "Welche Ereignisse der Shop in den Data Layer schreibt. In Klammern steht der Name in Google Analytics.",
+                "view_item": "Produkt angesehen (view_item)",
+                "view_item_list": "Produktliste angesehen (view_item_list)",
+                "view_item_listHelp": "Gilt für Kategorien, Suchergebnisse und Produkt-Slider.",
+                "select_item": "Produkt in einer Liste angeklickt (select_item)",
+                "search": "Suche (search)",
+                "add_to_cart": "In den Warenkorb gelegt (add_to_cart)",
+                "remove_from_cart": "Aus dem Warenkorb entfernt (remove_from_cart)",
+                "view_cart": "Warenkorb angesehen (view_cart)",
+                "view_cartHelp": "Gilt für die Warenkorbseite und den Offcanvas-Warenkorb.",
+                "add_to_wishlist": "Auf den Merkzettel gesetzt (add_to_wishlist)",
+                "begin_checkout": "Checkout begonnen (begin_checkout)",
+                "add_shipping_info": "Versandart gewählt (add_shipping_info)",
+                "add_shipping_infoHelp": "Wird beim Absenden der Bestellung gesendet.",
+                "add_payment_info": "Zahlungsart gewählt (add_payment_info)",
+                "add_payment_infoHelp": "Wird beim Absenden der Bestellung gesendet.",
+                "purchase": "Kauf abgeschlossen (purchase)",
+                "login": "Anmeldung (login)",
+                "logout": "Abmeldung (logout)",
+                "sign_up": "Registrierung (sign_up)",
+                "view_promotion": "Aktionsbanner gesehen (view_promotion)",
+                "view_promotionHelp": "Wirkt nur bei Bannern, die im HTML mit data-s4gtm-promotion markiert sind.",
+                "select_promotion": "Aktionsbanner angeklickt (select_promotion)",
+                "select_promotionHelp": "Wirkt nur bei Bannern, die im HTML mit data-s4gtm-promotion markiert sind.",
+                "share": "Inhalt geteilt (share)",
+                "shareHelp": "Wirkt nur bei Buttons, die im HTML mit data-s4gtm-share markiert sind."
             }
         }
     }

@@ -1,10 +1,14 @@
 {% block s4gtm_settings %}
-    <div class="s4gtm-settings">
+    <sw-page class="s4gtm-settings">
+
+        {% block s4gtm_settings_smart_bar_header %}
+            <template #smart-bar-header>
+                <s4gtm-title>{{ $t('s4gtm-settings.general.mainMenuItemGeneral') }}</s4gtm-title>
+            </template>
+        {% endblock %}
 
         {% block s4gtm_settings_smart_bar_actions %}
-            <teleport
-                    v-if="smartBarTarget"
-                    to=".s4gtm-settings-index__smart-bar-actions">
+            <template #smart-bar-actions>
                 <sw-sales-channel-switch
                         class="s4gtm-settings__sales-channel"
                         @change-sales-channel-id="onSalesChannelChanged">
@@ -17,89 +21,95 @@
                         @click="onSave">
                     {{ $t('s4gtm-settings.general.save') }}
                 </mt-button>
-            </teleport>
+            </template>
         {% endblock %}
 
-        {% block s4gtm_settings_cards %}
-            <mt-card
-                    v-for="card in cards"
-                    :key="card.name"
-                    :title="snippet(card, 'title')"
-                    :subtitle="$te('s4gtm-settings.card.' + card.name + '.subtitle') ? snippet(card, 'subtitle') : ''"
-                    :isLoading="isLoading">
-                <div class="s4gtm-settings__fields">
-                    <template
-                            v-for="field in visibleFields(card)"
-                            :key="field.key">
-                        <s4gtm-inherit-switch
-                                v-if="field.type === 'switch'"
-                                v-model:value="editConfig[field.key]"
-                                :inherited-value="globalConfig[field.key]"
-                                :has-parent="hasParent"
-                                :label="fieldLabel(card, field)"
-                                :help-text="fieldHelp(card, field)">
-                        </s4gtm-inherit-switch>
-                        <s4gtm-inherit-field
-                                v-else
-                                v-model:value="editConfig[field.key]"
-                                class="s4gtm-settings__field--wide"
-                                :inherited-value="globalConfig[field.key]"
-                                :has-parent="hasParent"
-                                :type="field.type"
-                                :label="fieldLabel(card, field)"
-                                :help-text="fieldHelp(card, field)"
-                                :placeholder="field.placeholder"
-                                :options="fieldOptions(card, field)"
-                                :error="fieldError(card, field)"
-                                :min="field.min"
-                                :max="field.max"
-                                :step="field.step">
-                        </s4gtm-inherit-field>
-                    </template>
-                </div>
+        {% block s4gtm_settings_content %}
+            <template #content>
+                <sw-card-view>
+                    {% block s4gtm_settings_cards %}
+                        <mt-card
+                                v-for="card in cards"
+                                :key="card.name"
+                                :title="snippet(card, 'title')"
+                                :subtitle="$te('s4gtm-settings.card.' + card.name + '.subtitle') ? snippet(card, 'subtitle') : ''"
+                                :isLoading="isLoading">
+                            <div class="s4gtm-settings__fields">
+                                <template
+                                        v-for="field in visibleFields(card)"
+                                        :key="field.key">
+                                    <s4gtm-inherit-switch
+                                            v-if="field.type === 'switch'"
+                                            v-model:value="editConfig[field.key]"
+                                            :inherited-value="globalConfig[field.key]"
+                                            :has-parent="hasParent"
+                                            :label="fieldLabel(card, field)"
+                                            :help-text="fieldHelp(card, field)">
+                                    </s4gtm-inherit-switch>
+                                    <s4gtm-inherit-field
+                                            v-else
+                                            v-model:value="editConfig[field.key]"
+                                            class="s4gtm-settings__field--wide"
+                                            :inherited-value="globalConfig[field.key]"
+                                            :has-parent="hasParent"
+                                            :type="field.type"
+                                            :label="fieldLabel(card, field)"
+                                            :help-text="fieldHelp(card, field)"
+                                            :placeholder="field.placeholder"
+                                            :options="fieldOptions(card, field)"
+                                            :error="fieldError(card, field)"
+                                            :min="field.min"
+                                            :max="field.max"
+                                            :step="field.step">
+                                    </s4gtm-inherit-field>
+                                </template>
+                            </div>
 
-                <mt-banner
-                        v-for="banner in visibleBanners(card)"
-                        :key="banner.snippet"
-                        class="s4gtm-settings__banner"
-                        :variant="banner.variant"
-                        :closable="false"
-                        :title="snippet(card, banner.snippet + 'Title')">
-                    {{ snippet(card, banner.snippet) }}
-                </mt-banner>
-            </mt-card>
+                            <mt-banner
+                                    v-for="banner in visibleBanners(card)"
+                                    :key="banner.snippet"
+                                    class="s4gtm-settings__banner"
+                                    :variant="banner.variant"
+                                    :closable="false"
+                                    :title="snippet(card, banner.snippet + 'Title')">
+                                {{ snippet(card, banner.snippet) }}
+                            </mt-banner>
+                        </mt-card>
+                    {% endblock %}
+
+                    {% block s4gtm_settings_consent_warning_modal %}
+                        <mt-modal-root
+                                :is-open="showConsentWarningModal"
+                                @change="onConsentModalChange">
+                            <mt-modal
+                                    :title="$t('s4gtm-settings.card.consent.requireConsentWarningTitle')"
+                                    width="s">
+                                <p class="s4gtm-settings__consent-modal-text">
+                                    {{ $t('s4gtm-settings.card.consent.confirmDisableConsent') }}
+                                </p>
+
+                                <template #footer>
+                                    <div class="s4gtm-settings__modal-footer">
+                                        <mt-button
+                                                size="small"
+                                                variant="secondary"
+                                                @click="onConsentModalChange(false)">
+                                            {{ $t('global.default.cancel') }}
+                                        </mt-button>
+                                        <mt-button
+                                                size="small"
+                                                variant="critical"
+                                                @click="onConfirmSaveWithoutConsent">
+                                            {{ $t('s4gtm-settings.card.consent.confirmDisableConsentButton') }}
+                                        </mt-button>
+                                    </div>
+                                </template>
+                            </mt-modal>
+                        </mt-modal-root>
+                    {% endblock %}
+                </sw-card-view>
+            </template>
         {% endblock %}
 
-        {% block s4gtm_settings_consent_warning_modal %}
-            <mt-modal-root
-                    :is-open="showConsentWarningModal"
-                    @change="onConsentModalChange">
-                <mt-modal
-                        :title="$t('s4gtm-settings.card.consent.requireConsentWarningTitle')"
-                        width="s">
-                    <p class="s4gtm-settings__consent-modal-text">
-                        {{ $t('s4gtm-settings.card.consent.confirmDisableConsent') }}
-                    </p>
-
-                    <template #footer>
-                        <div class="s4gtm-settings__modal-footer">
-                            <mt-button
-                                    size="small"
-                                    variant="secondary"
-                                    @click="onConsentModalChange(false)">
-                                {{ $t('global.default.cancel') }}
-                            </mt-button>
-                            <mt-button
-                                    size="small"
-                                    variant="critical"
-                                    @click="onConfirmSaveWithoutConsent">
-                                {{ $t('s4gtm-settings.card.consent.confirmDisableConsentButton') }}
-                            </mt-button>
-                        </div>
-                    </template>
-                </mt-modal>
-            </mt-modal-root>
-        {% endblock %}
-
-    </div>
+    </sw-page>
 {% endblock %}

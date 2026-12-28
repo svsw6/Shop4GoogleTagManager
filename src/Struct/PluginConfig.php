@@ -33,38 +33,31 @@ class PluginConfig extends Struct
         public readonly string $containerId,
         public readonly bool $debug,
         public readonly bool $dataLayerEnabled,
-        public readonly bool $enhancedEcommerce,
-        public readonly bool $checkoutTracking,
         public readonly bool $remarketing,
         public readonly bool $userIdTracking,
         public readonly bool $customerTracking,
         public readonly bool $trackContactForm,
         public readonly bool $trackNewsletter,
         public readonly bool $trackCustomForms,
-        public readonly string $consentSource = self::SOURCE_SHOPWARE,
-        public readonly bool $consentMode = true,
-        public readonly bool $advancedConsentMode = false,
-        public readonly string $tagPosition = self::POSITION_HEAD,
-        public readonly string $enhancedConversions = self::EC_OFF,
-        public readonly bool $anonymizeSearchTerm = false,
-        public readonly int $consentWaitForUpdate = self::DEFAULT_WAIT_FOR_UPDATE,
-        public readonly string $serverContainerUrl = '',
-        public readonly int $consentCookieLifetime = self::DEFAULT_COOKIE_LIFETIME,
-        public readonly string $measurementId = '',
-        public readonly string $apiSecret = '',
-        public readonly bool $serverSidePurchase = false,
-        public readonly bool $trackRefunds = false,
+        public readonly string $consentSource,
+        public readonly bool $consentMode,
+        public readonly bool $advancedConsentMode,
+        public readonly string $tagPosition,
+        public readonly string $enhancedConversions,
+        public readonly bool $anonymizeSearchTerm,
+        public readonly int $consentWaitForUpdate,
+        public readonly string $serverContainerUrl,
+        public readonly int $consentCookieLifetime,
+        public readonly string $measurementId,
+        public readonly string $apiSecret,
+        public readonly bool $serverSidePurchase,
+        public readonly bool $trackRefunds,
     ) {
     }
 
     public function gtmOrigin(): string
     {
         return $this->serverContainerUrl !== '' ? $this->serverContainerUrl : self::GOOGLE_TAG_ORIGIN;
-    }
-
-    public function usesServerContainer(): bool
-    {
-        return $this->serverContainerUrl !== '';
     }
 
     public function isOperational(): bool
@@ -106,11 +99,6 @@ class PluginConfig extends Struct
     public function tagInBody(): bool
     {
         return $this->tagPosition === self::POSITION_BODY;
-    }
-
-    public function tagInHead(): bool
-    {
-        return !$this->tagInBody();
     }
 
     public function enhancedConversionsEnabled(): bool

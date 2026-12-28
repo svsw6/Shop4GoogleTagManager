@@ -7,7 +7,6 @@ use Psr\Log\NullLogger;
 use Shop4GoogleTagManager\Service\Ecommerce\CartDataBuilder;
 use Shop4GoogleTagManager\Service\Ecommerce\CartLineItemCollector;
 use Shop4GoogleTagManager\Service\PendingEventStore;
-use Shop4GoogleTagManager\Service\StandardEventDecorator;
 use Shop4GoogleTagManager\Struct\DataLayerEvent;
 use Shop4GoogleTagManager\Subscriber\CartSubscriber;
 use Shop4GoogleTagManager\Tests\Support\BuildsConfigService;
@@ -104,7 +103,6 @@ class CartSubscriberTest extends TestCase
             $configService,
             new CartDataBuilder(new CartLineItemCollector(), $this->lineItemMapper()),
             $store,
-            new StandardEventDecorator($configService),
             $requestStack,
             new NullLogger(),
         );

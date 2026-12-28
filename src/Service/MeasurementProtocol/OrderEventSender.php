@@ -4,7 +4,6 @@ namespace Shop4GoogleTagManager\Service\MeasurementProtocol;
 
 use Shop4GoogleTagManager\Service\ConfigService;
 use Shop4GoogleTagManager\Service\Ecommerce\OrderDataBuilder;
-use Shop4GoogleTagManager\Service\StandardEventDecorator;
 use Shop4GoogleTagManager\Struct\DataLayerEvent;
 use Shopware\Core\Checkout\Order\OrderEntity;
 use Shopware\Core\Framework\Context;
@@ -16,7 +15,6 @@ class OrderEventSender
         private readonly ConfigService $configService,
         private readonly OrderTrackingStore $trackingStore,
         private readonly OrderDataBuilder $orderDataBuilder,
-        private readonly StandardEventDecorator $standardEventDecorator,
         private readonly MeasurementProtocolClient $client,
         private readonly SalesChannelContextRestorer $contextRestorer,
     ) {
@@ -64,12 +62,6 @@ class OrderEventSender
 
     private function send(OrderEntity $order, ClientIdentity $identity, DataLayerEvent $event): bool
     {
-        $salesChannelId = $order->getSalesChannelId();
-
-        return $this->client->send(
-            $this->configService->getConfig($salesChannelId),
-            $identity,
-            $this->standardEventDecorator->apply($event, $salesChannelId),
-        );
+        return $this->client->send($this->configService->getConfig($order->getSalesChannelId()), $identity, $event);
     }
 }

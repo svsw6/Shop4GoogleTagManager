@@ -3,6 +3,27 @@ export const SERVER_CONTAINER_URL_PATTERN = /^https:\/\/[A-Za-z0-9-]+(\.[A-Za-z0
 export const MEASUREMENT_ID_PATTERN = /^G-[A-Z0-9]{4,20}$/;
 export const API_SECRET_PATTERN = /^[A-Za-z0-9_-]{8,64}$/;
 
+export const EVENTS = [
+    'view_item',
+    'view_item_list',
+    'select_item',
+    'search',
+    'add_to_cart',
+    'remove_from_cart',
+    'view_cart',
+    'add_to_wishlist',
+    'begin_checkout',
+    'add_shipping_info',
+    'add_payment_info',
+    'purchase',
+    'login',
+    'logout',
+    'sign_up',
+    'view_promotion',
+    'select_promotion',
+    'share',
+];
+
 export const SETTINGS_CARDS = [
     {
         name: 'base',
@@ -51,8 +72,6 @@ export const SETTINGS_CARDS = [
         name: 'advanced',
         fields: [
             { key: 'dataLayerEnabled', type: 'switch', snippet: 'dataLayer' },
-            { key: 'enhancedEcommerce', type: 'switch' },
-            { key: 'checkoutTracking', type: 'switch' },
             { key: 'remarketing', type: 'switch' },
             { key: 'userIdTracking', type: 'switch' },
             { key: 'customerTracking', type: 'switch' },
@@ -91,6 +110,12 @@ export const SETTINGS_CARDS = [
             { key: 'trackNewsletter', type: 'switch', snippet: 'newsletter' },
             { key: 'trackCustomForms', type: 'switch', snippet: 'customForms' },
         ],
+        banners: [],
+    },
+    {
+        name: 'events',
+        when: 'dataLayerActive',
+        fields: EVENTS.map((event) => ({ key: `std.${event}`, type: 'switch', snippet: event })),
         banners: [],
     },
 ];

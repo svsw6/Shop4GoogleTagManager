@@ -19,14 +19,6 @@ class DataLayerEvent extends Struct
     }
 
     /**
-     * @param array<string, mixed> $data
-     */
-    public function with(string $event, array $data): self
-    {
-        return new self($event, $data, $this->onceKey);
-    }
-
-    /**
      * @return array<string, mixed>
      */
     public function jsonSerialize(): array

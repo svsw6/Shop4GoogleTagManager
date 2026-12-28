@@ -37,27 +37,12 @@ export default class GtmTrackingContext {
     }
 
     pushStandard(eventName, body) {
-        const eventConfig = this._eventConfig(eventName);
-        if (eventConfig === null) {
-            return;
+        if (this.isStandardEventActive(eventName)) {
+            this.push({ event: eventName, ...body });
         }
-
-        this.push({
-            event: eventConfig.ga4Event || eventName,
-            ...body,
-            ...(eventConfig.payload || {}),
-        });
     }
 
     isStandardEventActive(eventName) {
-        return this._eventConfig(eventName) !== null;
-    }
-
-    _eventConfig(eventName) {
-        const eventConfig = (this.config.clientEvents || {})[eventName];
-        if (eventConfig === undefined) {
-            return { ga4Event: eventName, payload: {} };
-        }
-        return eventConfig.active === false ? null : eventConfig;
+        return (this.config.clientEvents || {})[eventName] !== false;
     }
 }
